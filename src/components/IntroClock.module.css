@@ -1,0 +1,61 @@
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.dial {
+  fill: none;
+  stroke: var(--color-line);
+  stroke-width: 0.8;
+}
+
+.tick {
+  stroke: var(--color-line);
+  stroke-width: 0.6;
+}
+
+.tickMajor {
+  stroke: var(--color-ink-soft);
+  stroke-width: 0.9;
+}
+
+.tickQuarter {
+  stroke: var(--color-ink-soft);
+  stroke-width: 1;
+}
+
+.label {
+  fill: var(--color-ink-soft);
+  font-size: 7px;
+  letter-spacing: 0.04em;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-variant-numeric: tabular-nums;
+}
+
+.hands line {
+  stroke: var(--color-brand);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.hands .hourHand {
+  stroke-width: 1.4;
+  transform-origin: 120px 120px;
+  animation: hour-settle 1400ms var(--ease-out) both;
+}
+
+.hands circle {
+  fill: var(--color-brand);
+}
+
+@keyframes hour-settle {
+  from {
+    transform: rotate(-125deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}

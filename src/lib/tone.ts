@@ -68,3 +68,6 @@ export function themeForBackground(rgb: RGB): Theme {
 export function themeAtMinutes(minutes: number): Theme {
   return themeForBackground(toneAtMinutes(minutes))
 }
+
+/** 첫 화면(온보딩)의 종이 톤. tokens.css의 --color-paper와 같다. */
+export const PAPER_HEX = '#F3F2EE'

@@ -18,7 +18,7 @@ export type Action =
   /** 드래그 중. 360°↔0° 경계 점프는 클램프. */
   | { type: 'SCRUB_MOVE'; angle: number }
   /** 손 뗌. 위치에 따라 PAST/FUTURE/NOW(또는 REFLECTION). */
-  | { type: 'SCRUB_END'; currentAngle: number }
+  | { type: 'SCRUB_END'; currentAngle: number; lifeSpan: number }
   /** 키보드 ← →. SCRUBBING 상태로 들어가 바늘을 deltaAngle만큼 옮긴다. */
   | { type: 'KEY_STEP'; deltaAngle: number }
   /** [현재로 돌아가기]. PAST/FUTURE → REFLECTION 또는 NOW. */
@@ -26,6 +26,8 @@ export type Action =
   /** 관점 질문 선택 완료 → NOW. */
   | { type: 'REFLECTION_DONE' }
   | { type: 'SET_HIGHLIGHT'; id: string | null }
+  /** 설정에서 생년월일이나 기준 수명을 바꿈 → NOW, 바늘을 새 현재로. 탐색 기록은 새로 시작. */
+  | { type: 'RECALIBRATE'; currentAngle: number }
   /** 전체 초기화 → ONBOARDING. */
   | { type: 'RESET' }
 
@@ -85,7 +87,10 @@ export function reducer(state: UiState, action: Action): UiState {
 
     case 'SCRUB_END': {
       if (state.phase !== 'SCRUBBING') return state
-      const position = classifyPosition(angleToAge(state.handAngle), angleToAge(action.currentAngle))
+      const position = classifyPosition(
+        angleToAge(state.handAngle, action.lifeSpan),
+        angleToAge(action.currentAngle, action.lifeSpan),
+      )
       if (position === 'now') return arriveAtNow(state, action.currentAngle, HAND_MS.snap)
       return {
         ...state,
@@ -105,6 +110,17 @@ export function reducer(state: UiState, action: Action): UiState {
     case 'SET_HIGHLIGHT':
       if (state.highlightDotId === action.id) return state
       return { ...state, highlightDotId: action.id }
+
+    case 'RECALIBRATE':
+      if (state.phase === 'ONBOARDING') return state
+      return {
+        ...state,
+        phase: 'NOW',
+        handAngle: clampAngle(action.currentAngle),
+        handTransitionMs: HAND_MS.return,
+        hasExplored: false,
+        highlightDotId: null,
+      }
 
     case 'RESET':
       return initialUiState(false)

@@ -1,8 +1,13 @@
 // 나이 ↔ 시각 ↔ 각도 변환과 판정 규칙. 전부 순수 함수.
-import type { Position, Trace } from '../types'
+// 기준 수명(lifeSpan)은 사용자가 설정에서 고른다. 생략하면 100년.
+import type { LifeSpan, Position, Trace } from '../types'
 import { readout } from './copy'
 
-export const LIFE_SPAN_YEARS = 100
+export const LIFE_SPAN_YEARS: LifeSpan = 100
+/** 설정에서 고를 수 있는 기준 수명 */
+export const LIFE_SPAN_OPTIONS: readonly LifeSpan[] = [100, 80]
+/** 생년월일로 받을 수 있는 최대 나이 (가장 긴 기준 수명) */
+export const MAX_AGE_YEARS = 100
 export const MINUTES_PER_DAY = 1440
 export const DAY_MS = 86_400_000
 export const YEAR_DAYS = 365.25
@@ -12,6 +17,10 @@ export const NOW_SNAP_YEARS = 0.5
 export const DOT_TOOLTIP_DEG = 3
 /** 같은 나이(±0.5세)의 점은 이 만큼 바깥으로 밀어 표시한다. */
 export const DOT_OVERLAP_OFFSET = 4
+
+export function isLifeSpan(v: unknown): v is LifeSpan {
+  return v === 100 || v === 80
+}
 
 // ---- 나이 ----------------------------------------------------------------
 
@@ -37,45 +46,71 @@ export function ageFromBirthDate(birthDate: string, today: Date = new Date()): n
 
 export type BirthDateError = 'required' | 'future' | 'tooOld'
 
-/** 온보딩 유효성: 과거 날짜, 100세 미만. */
+/** 생년월일 유효성: 과거 날짜, 100세 미만. */
 export function validateBirthDate(value: string, today: Date = new Date()): BirthDateError | null {
   if (!value) return 'required'
   const date = parseBirthDate(value)
   if (!date) return 'required'
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   if (date.getTime() >= startOfToday.getTime()) return 'future'
-  if (ageFromBirthDate(value, today) >= LIFE_SPAN_YEARS) return 'tooOld'
+  if (ageFromBirthDate(value, today) >= MAX_AGE_YEARS) return 'tooOld'
   return null
 }
 
-export function clampAge(age: number): number {
-  return Math.min(LIFE_SPAN_YEARS, Math.max(0, age))
+function toInputDate(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+/** 생년월일 입력의 min/max ('YYYY-MM-DD'): 어제까지, 100세 미만. */
+export function birthDateRange(today: Date = new Date()): { min: string; max: string } {
+  return {
+    max: toInputDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)),
+    min: toInputDate(new Date(today.getFullYear() - MAX_AGE_YEARS, today.getMonth(), today.getDate() + 1)),
+  }
+}
+
+/** 현재 나이로 이 기준 수명을 고를 수 있는지 (이미 지난 수명은 고를 수 없다). */
+export function canUseLifeSpan(currentAge: number, lifeSpan: LifeSpan): boolean {
+  return currentAge < lifeSpan
+}
+
+export function clampAge(age: number, lifeSpan: number = LIFE_SPAN_YEARS): number {
+  return Math.min(lifeSpan, Math.max(0, age))
 }
 
 // ---- 변환 ----------------------------------------------------------------
 
-export function ageToMinutes(age: number): number {
-  return (clampAge(age) / LIFE_SPAN_YEARS) * MINUTES_PER_DAY
+export function ageToMinutes(age: number, lifeSpan: number = LIFE_SPAN_YEARS): number {
+  return (clampAge(age, lifeSpan) / lifeSpan) * MINUTES_PER_DAY
 }
 
-export function minutesToAge(minutes: number): number {
-  return (minutes / MINUTES_PER_DAY) * LIFE_SPAN_YEARS
+export function minutesToAge(minutes: number, lifeSpan: number = LIFE_SPAN_YEARS): number {
+  return (minutes / MINUTES_PER_DAY) * lifeSpan
 }
 
 /** 12시 방향 = 0°, 시계방향. 0~360. */
-export function ageToAngle(age: number): number {
-  return (clampAge(age) / LIFE_SPAN_YEARS) * 360
+export function ageToAngle(age: number, lifeSpan: number = LIFE_SPAN_YEARS): number {
+  return (clampAge(age, lifeSpan) / lifeSpan) * 360
 }
 
-export function angleToAge(angle: number): number {
-  return (clampAngle(angle) / 360) * LIFE_SPAN_YEARS
+export function angleToAge(angle: number, lifeSpan: number = LIFE_SPAN_YEARS): number {
+  return (clampAngle(angle) / 360) * lifeSpan
 }
 
+/** 각도 → 하루 중 분. 기준 수명과 무관하다. */
 export function angleToMinutes(angle: number): number {
-  return ageToMinutes(angleToAge(angle))
+  return (clampAngle(angle) / 360) * MINUTES_PER_DAY
 }
 
-/** 0°~360° 범위로 클램프 (100세 이후로는 돌릴 수 없다). */
+/** 나이 1년이 차지하는 각도 */
+export function degPerYear(lifeSpan: number = LIFE_SPAN_YEARS): number {
+  return 360 / lifeSpan
+}
+
+/** 0°~360° 범위로 클램프 (기준 수명 이후로는 돌릴 수 없다). */
 export function clampAngle(angle: number): number {
   if (Number.isNaN(angle)) return 0
   return Math.min(360, Math.max(0, angle))
@@ -155,23 +190,23 @@ export function formatTimeLong(minutes: number): string {
 }
 
 /** 표시용 정수 나이. */
-export function displayAge(age: number): number {
-  return Math.floor(clampAge(age))
+export function displayAge(age: number, lifeSpan: number = LIFE_SPAN_YEARS): number {
+  return Math.floor(clampAge(age, lifeSpan))
 }
 
 /** "34세 · 오전 8:09" */
-export function formatAgeTime(age: number): string {
-  return readout.ageTime(displayAge(age), formatTimeShort(ageToMinutes(age)))
+export function formatAgeTime(age: number, lifeSpan: number = LIFE_SPAN_YEARS): string {
+  return readout.ageTime(displayAge(age, lifeSpan), formatTimeShort(ageToMinutes(age, lifeSpan)))
 }
 
 /** "34세 (오전 8시 09분)" */
-export function formatAgeTimeLong(age: number): string {
-  return readout.ageTimeLong(displayAge(age), formatTimeLong(ageToMinutes(age)))
+export function formatAgeTimeLong(age: number, lifeSpan: number = LIFE_SPAN_YEARS): string {
+  return readout.ageTimeLong(displayAge(age, lifeSpan), formatTimeLong(ageToMinutes(age, lifeSpan)))
 }
 
 /** aria-valuetext: "34세, 오전 8시 09분" */
-export function formatAriaValueText(age: number): string {
-  return readout.ariaValueText(displayAge(age), formatTimeLong(ageToMinutes(age)))
+export function formatAriaValueText(age: number, lifeSpan: number = LIFE_SPAN_YEARS): string {
+  return readout.ariaValueText(displayAge(age, lifeSpan), formatTimeLong(ageToMinutes(age, lifeSpan)))
 }
 
 // ---- 판정 ----------------------------------------------------------------
@@ -189,12 +224,16 @@ export interface Delta {
   label: string // '' (현재) 또는 "현재보다 20년 전 (-4시간 48분)"
 }
 
-export function computeDelta(exploreAge: number, currentAge: number): Delta {
+export function computeDelta(
+  exploreAge: number,
+  currentAge: number,
+  lifeSpan: number = LIFE_SPAN_YEARS,
+): Delta {
   const position = classifyPosition(exploreAge, currentAge)
   const diffYears = exploreAge - currentAge
   const years = Math.round(Math.abs(diffYears))
   // 분은 반올림한 년수 기준으로 계산해 "20년 전 (-4시간 48분)"처럼 문구가 서로 맞게 한다.
-  const absMin = (years / LIFE_SPAN_YEARS) * MINUTES_PER_DAY
+  const absMin = (years / lifeSpan) * MINUTES_PER_DAY
   let h = Math.floor(absMin / 60)
   let m = Math.round(absMin - h * 60)
   if (m === 60) {
@@ -219,9 +258,19 @@ export interface DotLayout {
   text: string
 }
 
-/** 저장 순서대로 배치하고, 같은 나이(±0.5세)의 이전 점 개수만큼 바깥으로 민다. */
-export function layoutDots(traces: readonly Trace[]): DotLayout[] {
-  const sorted = [...traces].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+/** 기준 수명 안에 있는 기록인지. 밖의 기록은 지우지 않고 숨긴다. */
+export function isTraceInLifeSpan(trace: Pick<Trace, 'age'>, lifeSpan: number = LIFE_SPAN_YEARS): boolean {
+  return trace.age <= lifeSpan
+}
+
+/**
+ * 저장 순서대로 배치하고, 같은 나이(±0.5세)의 이전 점 개수만큼 바깥으로 민다.
+ * 기준 수명 밖의 기록은 그리지 않는다.
+ */
+export function layoutDots(traces: readonly Trace[], lifeSpan: number = LIFE_SPAN_YEARS): DotLayout[] {
+  const sorted = traces
+    .filter((t) => isTraceInLifeSpan(t, lifeSpan))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   return sorted.map((t, i) => {
     let overlaps = 0
     for (let j = 0; j < i; j++) {
@@ -230,7 +279,7 @@ export function layoutDots(traces: readonly Trace[]): DotLayout[] {
     }
     return {
       id: t.id,
-      angle: ageToAngle(t.age),
+      angle: ageToAngle(t.age, lifeSpan),
       radiusOffset: overlaps * DOT_OVERLAP_OFFSET,
       kind: t.kind,
       text: t.text,
@@ -257,8 +306,8 @@ export function nearestDot<T extends { angle: number }>(
 }
 
 /** 소수 1자리로 반올림한 나이 (Trace.age 저장용). */
-export function roundAge(age: number): number {
-  return Math.round(clampAge(age) * 10) / 10
+export function roundAge(age: number, lifeSpan: number = LIFE_SPAN_YEARS): number {
+  return Math.round(clampAge(age, lifeSpan) * 10) / 10
 }
 
 /** 각도 위의 점 좌표 (12시 = 0°, 시계방향). */

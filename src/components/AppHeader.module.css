@@ -1,0 +1,61 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-fg);
+}
+
+.logo {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  color: var(--color-brand-mark);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.name {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  letter-spacing: 0.02em;
+}
+
+.tagline {
+  margin-top: 4px;
+  font-size: 9px;
+  letter-spacing: 0.32em;
+  color: var(--color-fg-muted);
+}
+
+.settings {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  border-radius: 999px;
+  color: var(--color-fg);
+  transition: background 150ms ease;
+}
+
+.settings:hover {
+  background: var(--color-chip);
+}
+
+.settings svg {
+  width: 22px;
+  height: 22px;
+}

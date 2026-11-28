@@ -3,14 +3,49 @@ import type { Reaction, TraceKind } from '../types'
 
 export const APP_NAME = '인생 시계'
 
+export const brand = {
+  name: '인생 시계',
+  tagline: 'LIFE IN A DAY',
+} as const
+
 export const onboarding = {
-  title: '인생 시계',
-  lead: '인생 100년을 하루 24시간으로 보면, 지금은 몇 시일까요?',
+  eyebrow: 'A LITTLE PERSPECTIVE ON LIFE',
+  headline: ['당신의 시간은', '지금, 몇 시인가요?'] as readonly string[],
+  /** 첫 화면 소개 문구. 첫 줄의 년수는 기준 수명. */
+  body: (lifeSpan: number): readonly string[] => [
+    `당신의 ${lifeSpan}년을 하루로 바라본다면?`,
+    '지난 기억과 다가올 바람 사이에서',
+    '지금의 나를 천천히 만나보세요.',
+  ],
   birthDateLabel: '생년월일',
-  submit: '시작',
+  submit: '내 시계 보기',
   errorRequired: '생년월일을 입력해 주세요.',
   errorFuture: '오늘보다 이전 날짜여야 해요.',
   errorTooOld: '100세 미만만 표시할 수 있어요.',
+} as const
+
+/** 생년월일 유효성 오류 문구 (lifeClock.validateBirthDate의 결과별) */
+export const birthDateErrors = {
+  required: onboarding.errorRequired,
+  future: onboarding.errorFuture,
+  tooOld: onboarding.errorTooOld,
+} as const
+
+export const settings = {
+  open: '설정 열기',
+  title: '설정',
+  close: '닫기',
+  lifeSpanLabel: '기준 수명',
+  lifeSpanHint: (lifeSpan: number) => `인생 ${lifeSpan}년을 하루 24시간으로 봐요.`,
+  lifeSpanOption: (lifeSpan: number) => `${lifeSpan}년`,
+  lifeSpanUnavailable: (lifeSpan: number) => `지금 나이로는 ${lifeSpan}년을 고를 수 없어요.`,
+  hiddenTraces: (count: number) => `기준 수명 밖의 기록 ${count}개는 숨겨져요. 100년으로 돌리면 다시 보여요.`,
+  birthDateLabel: '생년월일',
+  birthDateHint: '나이를 다시 설정해요. 남긴 기록은 그대로 있어요.',
+  birthDateSave: '나이 다시 설정',
+  saved: '바뀌었어요',
+  resetLabel: '처음부터 다시',
+  resetAll: '모든 기록 지우기',
 } as const
 
 export const guide = {

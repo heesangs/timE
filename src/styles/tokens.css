@@ -6,6 +6,17 @@
   --tone-noon: #fff4d6;
   --tone-dusk: #e8a06b;
 
+  /* 첫 화면·설정의 종이 톤과 브랜드 색 */
+  --color-paper: #f3f2ee;
+  --color-paper-raised: #fbfaf6;
+  --color-ink: #2b2c28;
+  --color-ink-soft: #6c6d67;
+  --color-line: #cfcdc6;
+  --color-brand: #55634a;
+  --color-brand-strong: #46523d;
+  --color-brand-mark: #55634a;
+  --color-error: #b4503f;
+
   /* 동적 색 (App이 바늘 시각에 맞춰 갱신) */
   --color-bg: #0b1020;
   --color-fg: #f4f1ec;
@@ -27,6 +38,8 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'Pretendard', 'Apple SD Gothic Neo',
     'Noto Sans KR', 'Segoe UI', Roboto, sans-serif;
 
+  --font-serif: 'Gowun Batang', 'Nanum Myeongjo', 'AppleMyungjo', 'Noto Serif KR', serif;
+
   /* 모션 */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --hand-transition-ms: 800ms;
@@ -42,6 +55,7 @@
 
 /* 어두운 배경(밝기 L < 50%)에서는 App이 data-theme="dark"를 건다. */
 :root[data-theme='dark'] {
+  --color-brand-mark: #f4f1ec;
   --color-fg: #f4f1ec;
   --color-fg-muted: rgba(244, 241, 236, 0.62);
   --color-card: rgba(22, 26, 44, 0.78);

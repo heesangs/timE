@@ -24,6 +24,7 @@ import {
   roundAge,
 } from './lifeClock'
 import { parseAppData, STORAGE_KEY } from './storage'
+import { birthDateRange, canUseLifeSpan, degPerYear, validateBirthDate } from './lifeClock'
 import { themeAtMinutes, toneHexAtMinutes } from './tone'
 import type { Trace } from '../types'
 
@@ -187,6 +188,15 @@ describe('배경 톤', () => {
 })
 
 describe('저장 데이터 파싱', () => {
+  it('기준 수명은 80 또는 100만 읽고, 그 외는 100', () => {
+    const read = (lifeSpan: unknown) =>
+      parseAppData(JSON.stringify({ version: 1, birthDate: '1990-01-01', lifeSpan }))?.lifeSpan
+    expect(read(80)).toBe(80)
+    expect(read(100)).toBe(100)
+    expect(read(90)).toBe(100)
+    expect(read(undefined)).toBe(100)
+  })
+
   it('version 불일치 / 파싱 실패 → null', () => {
     expect(STORAGE_KEY).toBe('lifeclock:v1')
     expect(parseAppData(null)).toBeNull()
@@ -200,10 +210,57 @@ describe('저장 데이터 파싱', () => {
     expect(data).toEqual({
       version: 1,
       birthDate: '1990-01-01',
+      lifeSpan: 100,
       firstReaction: null,
       firstReactionAskedAt: null,
       traces: [],
       reflections: [],
     })
+  })
+})
+
+describe('기준 수명 80년', () => {
+  it('40세 → 12:00 → 180°, 20세 → 06:00', () => {
+    expect(ageToMinutes(40, 80)).toBe(720)
+    expect(ageToAngle(40, 80)).toBe(180)
+    expect(angleToAge(180, 80)).toBe(40)
+    expect(formatTimeShort(ageToMinutes(20, 80))).toBe('오전 6:00')
+    expect(ageToAngle(85, 80)).toBe(360)
+    expect(degPerYear(80)).toBe(4.5)
+    expect(degPerYear()).toBe(3.6)
+  })
+
+  it('Delta 분은 기준 수명에 맞춰 계산', () => {
+    // 80년 기준 1년 = 18분, 20년 = 6시간
+    expect(computeDelta(20, 40, 80).label).toBe('현재보다 20년 전 (-6시간 0분)')
+    expect(computeDelta(41, 40, 80).label).toBe('현재보다 1년 후 (+18분)')
+    expect(formatAgeTime(40, 80)).toBe('40세 · 오후 12:00')
+  })
+
+  it('기준 수명 밖의 기록은 그리지 않는다', () => {
+    const traces: Trace[] = [
+      { id: 'a', age: 30, kind: 'past', text: 'a', createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'b', age: 90, kind: 'future', text: 'b', createdAt: '2026-01-02T00:00:00Z' },
+    ]
+    expect(layoutDots(traces, 80).map((d) => d.id)).toEqual(['a'])
+    expect(layoutDots(traces, 80)[0]!.angle).toBe(135)
+    expect(layoutDots(traces).map((d) => d.id)).toEqual(['a', 'b'])
+  })
+
+  it('이미 지난 기준 수명은 고를 수 없다', () => {
+    expect(canUseLifeSpan(79.9, 80)).toBe(true)
+    expect(canUseLifeSpan(80, 80)).toBe(false)
+    expect(canUseLifeSpan(85, 100)).toBe(true)
+  })
+})
+
+describe('생년월일 입력', () => {
+  it('어제까지, 100세 미만', () => {
+    const today = new Date(2026, 10, 28)
+    expect(birthDateRange(today)).toEqual({ min: '1926-11-29', max: '2026-11-27' })
+    expect(validateBirthDate('', today)).toBe('required')
+    expect(validateBirthDate('2026-11-28', today)).toBe('future')
+    expect(validateBirthDate('1926-11-27', today)).toBe('tooOld')
+    expect(validateBirthDate('1990-05-05', today)).toBeNull()
   })
 })

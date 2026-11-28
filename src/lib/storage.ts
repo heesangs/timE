@@ -1,5 +1,6 @@
 // localStorage 읽기/쓰기는 이 파일에서만 한다.
 import type { AppData } from '../types'
+import { isLifeSpan, LIFE_SPAN_YEARS } from './lifeClock'
 
 export const STORAGE_KEY = 'lifeclock:v1'
 export const DATA_VERSION = 1 as const
@@ -8,6 +9,7 @@ export function createAppData(birthDate: string): AppData {
   return {
     version: DATA_VERSION,
     birthDate,
+    lifeSpan: LIFE_SPAN_YEARS,
     firstReaction: null,
     firstReactionAskedAt: null,
     traces: [],
@@ -36,6 +38,7 @@ export function parseAppData(raw: string | null): AppData | null {
     return {
       version: DATA_VERSION,
       birthDate: d.birthDate,
+      lifeSpan: isLifeSpan(d.lifeSpan) ? d.lifeSpan : LIFE_SPAN_YEARS,
       firstReaction: isReaction(d.firstReaction) ? d.firstReaction : null,
       firstReactionAskedAt: typeof d.firstReactionAskedAt === 'string' ? d.firstReactionAskedAt : null,
       traces: Array.isArray(d.traces) ? d.traces.filter(isTrace) : [],

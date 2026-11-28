@@ -37,6 +37,8 @@ export interface LifeClockProps {
   /** 재방문 시 저장된 점들을 80ms 간격으로 순차 등장 */
   revealStagger: boolean
   ariaValueNow: number
+  /** 기준 수명 (aria-valuemax) */
+  ariaValueMax: number
   ariaValueText: string
   onScrubStart: (angle: number) => void
   onScrubMove: (angle: number) => void
@@ -70,6 +72,7 @@ export function LifeClock({
   hiddenDotId,
   revealStagger,
   ariaValueNow,
+  ariaValueMax,
   ariaValueText,
   onScrubStart,
   onScrubMove,
@@ -190,7 +193,7 @@ export function LifeClock({
         tabIndex={0}
         aria-label={readout.ariaLabel}
         aria-valuemin={0}
-        aria-valuemax={100}
+        aria-valuemax={ariaValueMax}
         aria-valuenow={ariaValueNow}
         aria-valuetext={ariaValueText}
         aria-orientation="horizontal"

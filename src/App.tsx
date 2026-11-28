@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import type { AppData, Reaction, Trace } from './types'
+import type { AppData, LifeSpan, Reaction, Trace } from './types'
 import { HAND_MS, initialUiState, reducer } from './reducer'
 import {
   ageFromBirthDate,
@@ -7,16 +7,20 @@ import {
   ageToMinutes,
   angleToAge,
   angleToMinutes,
+  canUseLifeSpan,
+  degPerYear,
   displayAge,
   formatAgeTimeLong,
   formatAriaValueText,
   formatTimeLong,
+  isTraceInLifeSpan,
+  LIFE_SPAN_YEARS,
   layoutDots,
   nearestDot,
   polarToXY,
   roundAge,
 } from './lib/lifeClock'
-import { rgbToHex, themeForBackground, toneAtMinutes } from './lib/tone'
+import { PAPER_HEX, rgbToHex, themeForBackground, toneAtMinutes } from './lib/tone'
 import { clearAppData, createAppData, loadAppData, saveAppData } from './lib/storage'
 import { motionMs } from './lib/motion'
 import { reset as resetCopy } from './lib/copy'
@@ -29,6 +33,8 @@ import { QuestionCard } from './components/QuestionCard'
 import { ReflectionCard } from './components/ReflectionCard'
 import { ReturnButton } from './components/ReturnButton'
 import { GuideCaption } from './components/GuideCaption'
+import { AppHeader } from './components/AppHeader'
+import { SettingsSheet } from './components/SettingsSheet'
 import { DotFlight, type Point } from './components/DotFlight'
 import styles from './App.module.css'
 
@@ -38,7 +44,6 @@ const TOOLTIP_MS = 1500
 const SUBMITTED_LINGER_MS = 1000 // "남겼어요" 표시 시간
 const REFLECTION_LINGER_MS = 4000 // 비교 문구 표시 후 NOW로
 const KEY_IDLE_MS = 500 // 키보드 조작이 멈춘 뒤 손 뗀 것으로 간주
-const DEG_PER_YEAR = 3.6
 
 interface Flight {
   traceId: string
@@ -65,9 +70,11 @@ export default function App() {
     return () => window.clearInterval(id)
   }, [])
 
+  const lifeSpan: LifeSpan = data?.lifeSpan ?? LIFE_SPAN_YEARS
   const currentAge = data ? ageFromBirthDate(data.birthDate, today) : 0
-  const currentAngle = ageToAngle(currentAge)
-  const dots = useMemo(() => layoutDots(data?.traces ?? []), [data?.traces])
+  const currentAngle = ageToAngle(currentAge, lifeSpan)
+  const dots = useMemo(() => layoutDots(data?.traces ?? [], lifeSpan), [data?.traces, lifeSpan])
+  const hiddenTraceCount = data ? data.traces.filter((t) => !isTraceInLifeSpan(t, lifeSpan)).length : 0
 
   const isScrubbing = ui.phase === 'SCRUBBING'
   const isExploring = ui.phase === 'PAST' || ui.phase === 'FUTURE'
@@ -75,8 +82,8 @@ export default function App() {
   // 프로그램 회전 중에는 배경 톤과 상단 숫자가 바늘을 따라간다.
   const animatedAngle = useAnimatedAngle(ui.handAngle, isScrubbing ? 0 : ui.handTransitionMs)
   const displayAngle = isScrubbing ? ui.handAngle : animatedAngle
-  const exploreAge = angleToAge(ui.handAngle)
-  const displayedAge = angleToAge(displayAngle)
+  const exploreAge = angleToAge(ui.handAngle, lifeSpan)
+  const displayedAge = angleToAge(displayAngle, lifeSpan)
 
   const update = useCallback((fn: (d: AppData) => AppData) => {
     setData((prev) => {
@@ -89,12 +96,14 @@ export default function App() {
 
   // ---- 배경 톤 ----------------------------------------------------------
   useEffect(() => {
-    const minutes = ui.phase === 'ONBOARDING' ? 0 : angleToMinutes(displayAngle)
-    const rgb = toneAtMinutes(minutes)
     const root = document.documentElement
-    root.style.setProperty('--color-bg', rgbToHex(rgb))
-    root.dataset.theme = themeForBackground(rgb)
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', rgbToHex(rgb))
+    // 첫 화면은 종이 톤, 시계 화면은 바늘 시각에 따른 하늘 톤.
+    const onboardingScreen = ui.phase === 'ONBOARDING'
+    const rgb = toneAtMinutes(angleToMinutes(displayAngle))
+    const bg = onboardingScreen ? PAPER_HEX : rgbToHex(rgb)
+    root.style.setProperty('--color-bg', bg)
+    root.dataset.theme = onboardingScreen ? 'light' : themeForBackground(rgb)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)
   }, [displayAngle, ui.phase])
 
   // ---- 진입 연출: 바늘이 00:00에서 현재까지 회전 -------------------------
@@ -130,15 +139,15 @@ export default function App() {
     dispatch({ type: 'SCRUB_START', angle })
   }
   const onScrubMove = (angle: number) => dispatch({ type: 'SCRUB_MOVE', angle })
-  const onScrubEnd = () => dispatch({ type: 'SCRUB_END', currentAngle })
+  const onScrubEnd = () => dispatch({ type: 'SCRUB_END', currentAngle, lifeSpan })
 
   const onKeyStep = (deltaYears: number) => {
     setCardStatus('open')
-    dispatch({ type: 'KEY_STEP', deltaAngle: deltaYears * DEG_PER_YEAR })
+    dispatch({ type: 'KEY_STEP', deltaAngle: deltaYears * degPerYear(lifeSpan) })
     if (keyIdleTimer.current !== null) window.clearTimeout(keyIdleTimer.current)
     keyIdleTimer.current = window.setTimeout(() => {
       keyIdleTimer.current = null
-      dispatch({ type: 'SCRUB_END', currentAngle })
+      dispatch({ type: 'SCRUB_END', currentAngle, lifeSpan })
     }, KEY_IDLE_MS)
   }
   useEffect(
@@ -215,7 +224,7 @@ export default function App() {
     if (!data || !isExploring) return
     const trace: Trace = {
       id: newId(),
-      age: roundAge(exploreAge),
+      age: roundAge(exploreAge, lifeSpan),
       kind: ui.phase === 'PAST' ? 'past' : 'future',
       text,
       createdAt: new Date().toISOString(),
@@ -224,7 +233,7 @@ export default function App() {
     update((d) => ({ ...d, traces: [...d.traces, trace] }))
 
     // 점이 박힐 화면 좌표
-    const layout = layoutDots(nextTraces).find((d) => d.id === trace.id)
+    const layout = layoutDots(nextTraces, lifeSpan).find((d) => d.id === trace.id)
     const svg = svgRef.current
     if (layout && svg) {
       const rect = svg.getBoundingClientRect()
@@ -275,23 +284,48 @@ export default function App() {
     setData(null)
     setFlight(null)
     setCardStatus('open')
+    setSettingsOpen(false)
     dispatch({ type: 'RESET' })
+  }
+
+  // ---- 설정: 기준 수명, 나이 재설정 ---------------------------------------
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
+
+  /** 저장 후 바늘을 새 현재 시각으로 돌린다. */
+  const recalibrate = (next: AppData) => {
+    saveAppData(next)
+    setData(next)
+    setFlight(null)
+    setCardStatus('open')
+    const age = ageFromBirthDate(next.birthDate, today)
+    dispatch({ type: 'RECALIBRATE', currentAngle: ageToAngle(age, next.lifeSpan) })
+  }
+
+  const onChangeLifeSpan = (next: LifeSpan) => {
+    if (!data || !canUseLifeSpan(currentAge, next)) return
+    recalibrate({ ...data, lifeSpan: next })
+  }
+
+  const onChangeBirthDate = (birthDate: string) => {
+    if (!data) return
+    const age = ageFromBirthDate(birthDate, today)
+    // 새 나이가 지금 기준 수명을 넘으면 100년으로 되돌린다.
+    const nextLifeSpan = canUseLifeSpan(age, data.lifeSpan) ? data.lifeSpan : LIFE_SPAN_YEARS
+    recalibrate({ ...data, birthDate, lifeSpan: nextLifeSpan })
   }
 
   // ---- 렌더 ---------------------------------------------------------------
   if (ui.phase === 'ONBOARDING' || !data) {
     return (
-      <main className={styles.app}>
-        <div className={styles.top} />
-        <div className={styles.onboardingCenter}>
-          <OnboardingForm onSubmit={onBirthDateSubmit} />
-        </div>
-        <div className={styles.bottom} />
+      <main className={`${styles.app} ${styles.onboarding}`}>
+        <AppHeader />
+        <OnboardingForm onSubmit={onBirthDateSubmit} />
       </main>
     )
   }
 
-  const timeLongNow = formatTimeLong(ageToMinutes(currentAge))
+  const timeLongNow = formatTimeLong(ageToMinutes(currentAge, lifeSpan))
 
   let bottom: React.ReactNode = null
   switch (ui.phase) {
@@ -311,7 +345,7 @@ export default function App() {
             <QuestionCard
               key={`${ui.phase}-${ui.handAngle}`}
               mode={ui.phase === 'PAST' ? 'past' : 'future'}
-              ageTimeLong={formatAgeTimeLong(exploreAge)}
+              ageTimeLong={formatAgeTimeLong(exploreAge, lifeSpan)}
               submitted={cardStatus === 'submitted'}
               onSubmit={onSubmitTrace}
             />
@@ -329,11 +363,14 @@ export default function App() {
   }
 
   return (
-    <main className={styles.app}>
+    <>
+    <main className={styles.app} inert={settingsOpen}>
+      <AppHeader onOpenSettings={() => setSettingsOpen(true)} />
       <div className={styles.top}>
         <AgeReadout
           exploreAge={displayedAge}
           currentAge={currentAge}
+          lifeSpan={lifeSpan}
           showDelta={isScrubbing || isExploring}
           onLongPress={onReset}
         />
@@ -352,8 +389,9 @@ export default function App() {
             highlightDotId={ui.highlightDotId}
             hiddenDotId={flyingId}
             revealStagger={revealStagger}
-            ariaValueNow={displayAge(exploreAge)}
-            ariaValueText={formatAriaValueText(exploreAge)}
+            ariaValueNow={displayAge(exploreAge, lifeSpan)}
+            ariaValueMax={lifeSpan}
+            ariaValueText={formatAriaValueText(exploreAge, lifeSpan)}
             onScrubStart={onScrubStart}
             onScrubMove={onScrubMove}
             onScrubEnd={onScrubEnd}
@@ -372,5 +410,18 @@ export default function App() {
         />
       )}
     </main>
+    {settingsOpen && (
+      <SettingsSheet
+        lifeSpan={lifeSpan}
+        birthDate={data.birthDate}
+        currentAge={currentAge}
+        hiddenTraceCount={hiddenTraceCount}
+        onChangeLifeSpan={onChangeLifeSpan}
+        onChangeBirthDate={onChangeBirthDate}
+        onResetAll={onReset}
+        onClose={closeSettings}
+      />
+    )}
+    </>
   )
 }
