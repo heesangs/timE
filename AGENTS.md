@@ -1,0 +1,124 @@
+# AGENTS.md — AI 에이전트 공통 개발 규칙
+
+> 대상: Claude Code, Codex 등 이 저장소를 수정하는 모든 AI 에이전트
+> 상태: **초안 (검토 대기)** · 작성일 2026-12-06
+> 설계 배경: `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/DECISIONS.md`, `docs/TECHNICAL_ROADMAP.md`
+
+## 0. 프로젝트 한 줄 요약
+
+인생 시계(timE): 나이를 하루 24시간 시계로 바꿔 보여주는 웹 서비스. Vite + React 19 + TypeScript(strict) + CSS Modules. 지금은 서버 없이 localStorage에만 저장한다.
+
+```bash
+npm install
+npm run dev      # 개발 서버
+npm test         # Vitest
+npm run lint     # oxlint
+npm run build    # tsc -b && vite build
+```
+
+---
+
+## 1. 절대 하지 말 것 (사람의 명시적 승인 없이)
+
+1. **UI, UX, 디자인, 인터랙션, 문구를 바꾸지 않는다.** 요청받은 변경만 한다. 리팩터링 중 화면이 바뀌면 그것은 버그다.
+2. **운영(production) 데이터에 접근하지 않는다.** production DB 연결 문자열, `service_role` 키, 운영 대시보드를 쓰지 않는다. 받았더라도 쓰지 말고 사람에게 알린다.
+3. **DB를 직접 바꾸지 않는다.** 스키마·데이터 변경은 `supabase/migrations/`의 새 파일로만 하고, 적용은 사람이 한다. 이미 병합된 마이그레이션 파일은 고치지 않는다.
+4. **패키지를 추가·제거·메이저 업그레이드하지 않는다.** 필요하면 이유와 비용(번들 크기, 대안)을 적고 멈춘다.
+5. **localStorage 키(`lifeclock:v1`)와 저장 형식을 호환되지 않게 바꾸지 않는다.** 바꿀 때는 이전 데이터를 옮기는 코드와 테스트가 함께 있어야 한다 (`docs/DATABASE.md` 8절).
+6. **비밀값을 커밋하지 않는다.** `.env*`(`.env.example` 제외), 키, 토큰.
+7. **파일을 대량으로 삭제하거나 프레임워크를 전환하지 않는다.**
+8. **`main` 또는 기본 브랜치에 직접 커밋·푸시하지 않는다.** PR을 병합하지 않는다.
+9. **테스트를 지우거나 `skip`해서 통과시키지 않는다.**
+10. RLS 정책을 끄거나 넓히지 않는다 (`using (true)` 금지).
+
+## 2. 아키텍처 규칙
+
+목표 구조는 `docs/ARCHITECTURE.md` 3절. Phase 1 정리가 끝나기 전에는 현재 구조(`src/lib`, `src/components`, `src/hooks`)를 따르되, 새 코드는 아래 규칙을 지킨다.
+
+- **도메인 계산은 순수 함수로.** React, DOM, `copy`, 저장소를 모르게 한다. 현재 위치: `src/lib/lifeClock.ts` (목표: `src/domain/time/`).
+- **사용자 문구는 `src/lib/copy.ts`에만.** 컴포넌트·도메인에 한국어 문자열을 하드코딩하지 않는다.
+- **저장소 접근은 한 곳에서만.** 현재 `src/lib/storage.ts`, 목표 `src/data/`. 컴포넌트에서 `localStorage`나 Supabase 클라이언트를 직접 호출하지 않는다.
+- **화면 상태 전이는 `src/reducer.ts`가 유일한 기준이다.** 새 전이를 추가하면 reducer와 테스트를 함께 고친다.
+- **feature끼리 직접 import하지 않는다** (목표 구조 적용 후). 공유가 필요하면 `shared/`나 `domain/`으로 올린다.
+- **디자인 토큰은 `src/styles/tokens.css`를 쓴다.** 새 색·간격을 하드코딩하지 않는다.
+- **접근성 유지:** `role="slider"`, `aria-*`, 키보드 조작(←→ 1세, Shift 5세), `prefers-reduced-motion`.
+- 과도한 추상화를 하지 않는다. 쓰는 곳이 하나뿐인 인터페이스·팩토리는 만들지 않는다.
+
+## 3. 기능별 수정 범위
+
+작업을 시작하기 전에 수정할 파일 목록을 정하고, 범위 밖 파일은 고치지 않는다. 범위 밖 수정이 필요하면 멈추고 알린다.
+
+| 기능 | 현재 파일 |
+| --- | --- |
+| 시계·드래그 | `src/components/LifeClock.tsx`, `src/hooks/useBezelDrag.ts`, `src/hooks/useAnimatedAngle.ts`, `src/lib/lifeClock.ts` |
+| 상단 나이 표시 | `src/components/AgeReadout.tsx` |
+| 기록(점) | `src/components/QuestionCard.tsx`, `src/components/DotFlight.tsx`, `src/lib/lifeClock.ts`의 점 배치 |
+| 관점 질문 | `src/components/GuideCaption.tsx`, `src/components/ReflectionCard.tsx` |
+| 설정·초기화 | `src/components/SettingsSheet.tsx` |
+| 첫 화면 | `src/components/OnboardingForm.tsx`, `src/components/IntroClock.tsx` |
+| 배경 톤 | `src/lib/tone.ts`, `src/styles/tokens.css` |
+| 저장 | `src/lib/storage.ts`, `src/types.ts` |
+| 공통 조율 | `src/App.tsx`, `src/reducer.ts` — **충돌이 잦은 파일. 두 에이전트가 동시에 고치지 않는다** |
+
+## 4. 테스트와 검증
+
+변경을 마쳤다고 말하기 전에 반드시:
+
+1. `npm test` 통과
+2. `npm run lint` 새 경고 없음
+3. `npm run build` 통과
+4. 화면에 영향이 있으면 `npm run dev`로 브라우저에서 아래 7절 회귀 체크리스트 중 관련 항목을 직접 확인
+
+테스트 작성 기준:
+- 도메인 계산(`lib/`, `domain/`)과 reducer를 고치면 **반드시** 테스트를 추가하거나 고친다.
+- 저장 형식이나 마이그레이션을 고치면 이전 형식 샘플로 변환 테스트를 쓴다.
+- RLS 정책을 고치면 "다른 사용자의 비공개 데이터에 접근할 수 없다" 테스트를 쓴다.
+- 버그를 고치면 그 버그를 재현하는 테스트를 먼저 쓴다.
+- 실패한 테스트는 숨기지 말고 출력과 함께 보고한다.
+
+## 5. DB 변경 절차 (Supabase 도입 후)
+
+1. `supabase/migrations/<timestamp>_<설명>.sql` 새 파일 작성 (기존 파일 수정 금지)
+2. 로컬에서 `supabase db reset`으로 처음부터 적용되는지 확인
+3. RLS 정책 테스트 통과
+4. PR 설명에 적는다: 바뀌는 테이블·열, 되돌리는 방법, 데이터 손실 가능성, 잠금 시간 예상
+5. **사람이 리뷰하고 staging → production 순서로 적용한다.** 에이전트는 적용하지 않는다.
+6. 열 삭제·타입 변경은 "추가 → 이관 → 제거" 세 단계 PR로 나눈다.
+
+## 6. Git, 브랜치, Worktree
+
+- 작업마다 브랜치 하나: `feat/…`, `fix/…`, `refactor/…`, `docs/…`, `chore/…`
+- 여러 에이전트가 동시에 작업할 때는 **각자 git worktree**를 쓴다. 같은 worktree에서 두 에이전트가 작업하지 않는다.
+- 공유 stash를 쓰지 않는다 (`git stash` 대신 임시 WIP 커밋).
+- 커밋 하나에 하나의 의도. **파일 이동과 로직 변경을 한 커밋에 섞지 않는다.**
+- 커밋 메시지는 한국어로, 무엇을 왜 바꿨는지 적는다.
+- PR 설명: 변경 요약, 수정 파일 범위, 테스트 결과, 화면 변화 여부(있으면 스크린샷), 위험 요소.
+- 모든 PR은 사람이 리뷰하고 병합한다. 에이전트끼리 서로 승인하지 않는다.
+
+## 7. 회귀 체크리스트 (핵심 경험)
+
+구조 정리나 공통 파일(`App.tsx`, `reducer.ts`, `lifeClock.ts`, `storage.ts`)을 고친 뒤 확인한다.
+
+- [ ] 생년월일 입력 → 시계가 내 시각을 표시 (50세 = 오후 12:00, 25세 = 오전 6:00)
+- [ ] 새로고침하면 첫 화면을 건너뛰고 바늘이 00:00에서 현재로 돈다
+- [ ] 베젤 드래그로 바늘이 끊김 없이 돌고, 360°↔0° 경계에서 튀지 않는다
+- [ ] 과거·미래에서 손을 떼면 0.5초 뒤 해당 질문 카드가 뜬다
+- [ ] 기록을 제출하면 점으로 날아가 박히고, 새로고침 뒤에도 남아 있다
+- [ ] 바늘이 점을 지나면 툴팁이 뜬다
+- [ ] [현재로 돌아가기] → 관점 질문 → 첫 반응과 비교 표시, 세션당 한 번만
+- [ ] 배경 톤이 시각에 따라 바뀌고, 어두울 때 글자가 읽힌다
+- [ ] 키보드 ← → / Shift+← → 로 바늘 이동
+- [ ] 설정: 기준 수명 100/80 전환, 생년월일 재설정, 모든 기록 지우기
+- [ ] `prefers-reduced-motion`에서도 모든 흐름이 동작
+- [ ] 기존 `lifeclock:v1` 데이터가 있는 브라우저에서 기록이 그대로 보인다
+
+## 8. 보안과 개인정보
+
+- 생년월일, 기록 본문, 이메일을 로그·오류 리포트·분석 이벤트에 넣지 않는다.
+- 사용자 입력을 HTML로 렌더링하지 않는다 (`dangerouslySetInnerHTML` 금지).
+- 클라이언트에서는 `VITE_` 접두사가 붙은 공개 값만 읽는다.
+- 외부 스크립트·폰트·트래커를 추가하지 않는다 (승인 필요).
+
+## 9. 막혔을 때
+
+요구사항이 이 문서나 `docs/`와 충돌하면 추측해서 진행하지 말고 멈춘 뒤, 충돌 내용과 선택지를 사람에게 묻는다.
