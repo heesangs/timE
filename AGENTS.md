@@ -69,6 +69,8 @@ npm run build    # tsc -b && vite build
 3. `npm run build` 통과
 4. 화면에 영향이 있으면 `npm run dev`로 브라우저에서 아래 7절 회귀 체크리스트 중 관련 항목을 직접 확인
 
+PR마다 CI(`.github/workflows/ci.yml`)가 1~3을 같은 순서로 돌린다 (lint는 `--deny-warnings`라 경고도 실패). CI가 실패한 PR은 병합하지 않는다.
+
 테스트 작성 기준:
 - 도메인 계산(`lib/`, `domain/`)과 reducer를 고치면 **반드시** 테스트를 추가하거나 고친다.
 - 저장 형식이나 마이그레이션을 고치면 이전 형식 샘플로 변환 테스트를 쓴다.
