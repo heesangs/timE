@@ -7,7 +7,7 @@ import { isTraceInLifeSpan, layoutDots, nearestDot } from '../features/life-cloc
 import { polarToXY } from '../shared/lib/polar'
 import { formatAgeTimeLong, formatAriaValueText, formatTimeLong } from '../shared/copy/format'
 import { PAPER_HEX, rgbToHex, themeForBackground, toneAtMinutes } from '../features/life-clock/model/tone'
-import { clearAppData, createAppData, loadAppData, saveAppData } from '../data/local/storage'
+import { clearAppData, createAppData, saveAppData } from '../data/local/storage'
 import { motionMs } from '../shared/lib/motion'
 import { reset as resetCopy } from '../shared/copy/copy'
 import { useDwell } from '../shared/lib/useDwell'
@@ -21,6 +21,7 @@ import { ReflectionCard } from '../features/reflection/ui/ReflectionCard'
 import { ReturnButton } from '../features/life-clock/ui/ReturnButton'
 import { GuideCaption } from '../features/reflection/ui/GuideCaption'
 import { AppHeader } from './AppHeader'
+import { useLifeData } from './useLifeData'
 import { SettingsSheet } from '../features/settings/ui/SettingsSheet'
 import { DotFlight, type Point } from '../features/traces/ui/DotFlight'
 import styles from './App.module.css'
@@ -46,16 +47,9 @@ function newId(): string {
 }
 
 export default function App() {
-  const [data, setData] = useState<AppData | null>(() => loadAppData())
+  const { data, setData, update, today } = useLifeData()
   const [ui, dispatch] = useReducer(reducer, data !== null, initialUiState)
   const svgRef = useRef<SVGSVGElement>(null)
-
-  // 현재 나이는 저장하지 않고 매번 계산한다. 1분마다 갱신.
-  const [today, setToday] = useState(() => new Date())
-  useEffect(() => {
-    const id = window.setInterval(() => setToday(new Date()), 60_000)
-    return () => window.clearInterval(id)
-  }, [])
 
   const lifeSpan: LifeSpan = data?.lifeSpan ?? LIFE_SPAN_YEARS
   const currentAge = data ? ageFromBirthDate(data.birthDate, today) : 0
@@ -71,15 +65,6 @@ export default function App() {
   const displayAngle = isScrubbing ? ui.handAngle : animatedAngle
   const exploreAge = angleToAge(ui.handAngle, lifeSpan)
   const displayedAge = angleToAge(displayAngle, lifeSpan)
-
-  const update = useCallback((fn: (d: AppData) => AppData) => {
-    setData((prev) => {
-      if (!prev) return prev
-      const next = fn(prev)
-      saveAppData(next)
-      return next
-    })
-  }, [])
 
   // ---- 배경 톤 ----------------------------------------------------------
   useEffect(() => {
