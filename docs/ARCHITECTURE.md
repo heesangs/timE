@@ -29,6 +29,8 @@
 
 ## 2. 현재 구조 (As-Is)
 
+> 이 절은 **Phase 1 정리 전**(2026-12-06) 진단이다. 파일 경로는 그때 기준이다. Phase 1에서 A1(일부)·A2·A3·A4·A6·A9·A10을 해결했고, 결과 구조는 3.4절 끝의 "Phase 1 결과"를 본다.
+
 ### 2.1 기술 스택 [사실]
 
 - 빌드: Vite 8 (`vite.config.ts`), `@vitejs/plugin-react`
@@ -159,7 +161,7 @@ ingestion/    인물 자료 수집·AI 구조화 배치 (앱과 분리, 3.9절)
 5. 서버 전용 코드(`supabase/functions/`)는 `src/`를 import하지 않는다. 공통으로 쓰는 계산은 `src/domain/`을 순수 TS로 유지해 Deno에서 복사하거나 공유 패키지로 뺀다(필요해질 때).
 6. `service_role` 키는 `supabase/functions/` 환경변수에만 둔다. `src/`에서는 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`만 읽는다.
 
-규칙은 처음에는 리뷰로 지키고, Phase 1에서 oxlint `no-restricted-imports` 또는 간단한 스크립트로 검사를 자동화한다.
+규칙은 `src/architecture.test.ts`가 자동으로 검사한다(Phase 1, 새 패키지 없이 vitest로 소스를 읽는다): domain의 import 제한, feature 간 직접 import 금지, shared·data의 import 제한, `localStorage`는 `data/`에서만, 한국어 문구는 `shared/copy/`에만.
 
 ### 3.4 변경 전후 폴더 구조
 
@@ -216,6 +218,29 @@ src/                                 src/
 
 옮길 때는 **파일 이동과 로직 변경을 한 커밋에 섞지 않는다.** 이동 커밋은 import 경로만 바꾸고, 테스트와 빌드 결과가 바뀌지 않아야 한다.
 
+#### Phase 1 결과 (2026-12-06) [사실]
+
+```
+src/
+├── app/            main.tsx, App.tsx(212줄, 조립), BottomPanel.tsx, AppHeader.tsx,
+│                   useLifeData.ts, useTraceSubmit.ts, useSettings.ts   # 여러 feature를 엮는 훅
+├── domain/         types.ts, time/age.ts, time/clock.ts               # 순수 계산, 문구 없음
+├── data/local/     storage.ts                                         # localStorage는 여기서만
+├── features/
+│   ├── life-clock/ ui/(LifeClock, AgeReadout, ReturnButton)
+│   │               model/(reducer, types, geometry, dots, tone, useBezelDrag, useAnimatedAngle,
+│   │                      useBackgroundTone, useEntrySweep, useKeyStep, useDotTooltip)
+│   ├── traces/     ui/(QuestionCard, DotFlight)
+│   ├── reflection/ ui/(GuideCaption, ReflectionCard), model/(useFirstReaction, useReflectionFlow)
+│   ├── settings/   ui/(SettingsSheet)
+│   └── onboarding/ ui/(OnboardingForm, IntroClock)
+├── shared/         copy/(copy, format), lib/(motion, useDwell, polar, id), styles/, ui/Card.module.css
+└── architecture.test.ts                                               # 폴더 경계 자동 검사
+```
+
+- 목표와 다른 점: `App.tsx`는 150줄 목표에 못 미친 212줄이다. 남은 내용은 훅 연결과 컴포넌트 props이며, 더 나누면 줄만 옮겨진다. feature별 `index.ts`(공개 API)는 쓰는 곳이 `app/` 하나뿐이라 아직 만들지 않았다.
+- 점 배치(`dots.ts`)는 시계가 그리므로 `features/life-clock/model`에 두었다. 기록 제출은 시계 좌표와 기록 카드를 함께 쓰므로 `app/useTraceSubmit.ts`에 있다.
+
 ### 3.5 데이터 접근 계층
 
 ```ts
@@ -263,7 +288,7 @@ export interface PeopleRepository {
 
 ### 3.7 입력 검증
 
-- **[사실]** 지금은 `src/lib/storage.ts`의 수작업 타입 가드로 검증한다.
+- **[사실]** 지금은 `src/data/local/storage.ts`의 수작업 타입 가드로 검증한다.
 - **제안:** Phase 2에서 `zod`를 도입해 `src/data/schemas/`에 스키마를 두고, 타입을 `z.infer`로 만든다. 같은 스키마를 localStorage 파싱, 폼 검증, Supabase 응답 검증, Edge Function 입력 검증에 쓴다.
   - 비용: 런타임 의존성 1개 추가, 번들 크기 증가(도입 전에 zod v4 / `zod/mini` / valibot을 이 프로젝트에서 실측해 비교한다). "React 외 런타임 의존성 없음" 원칙(PRD 9절)을 바꾸므로 승인이 필요하다 (`docs/DECISIONS.md` ADR-007).
   - 대안: 지금처럼 수작업 가드를 유지한다. 엔티티가 3개 이하일 때는 이쪽이 낫다.
@@ -271,7 +296,7 @@ export interface PeopleRepository {
 
 ### 3.8 디자인 시스템 연결
 
-- 디자인 시스템은 나중에 제공될 예정이다. 지금은 `src/styles/tokens.css`를 유일한 토큰 원천으로 두고, `tone.ts`가 같은 값을 쓰는 중복(A4)은 "한쪽에서 생성"하는 방식으로 정리한다 (예: `tone.ts`가 원천이 되고, 앱 시작 시 CSS 변수를 주입).
+- 디자인 시스템은 나중에 제공될 예정이다. 지금은 `src/shared/styles/tokens.css`를 토큰 원천으로 둔다. 배경 톤 색은 `src/features/life-clock/model/tone.ts`가 유일한 원천이고(Phase 1에서 `--tone-*` 중복 삭제), 종이 톤처럼 세 곳(`tone.ts`, `tokens.css`, `index.html`)에 필요한 값은 `tone.test.ts`가 일치를 검사한다.
 - 공통 UI 프리미티브(`Button`, `Sheet`, `Card`, `Chip`)를 `src/shared/ui/`에 만들 때 **현재 화면의 모양과 동작을 바꾸지 않는다.** 디자인 시스템이 들어오면 이 프리미티브의 내부만 교체한다.
 
 ### 3.9 인물 자료 수집과 AI 구조화 파이프라인

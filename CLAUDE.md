@@ -7,7 +7,7 @@
 ## Claude Code 전용 규칙
 
 ### 계획 먼저
-- 여러 파일을 고치거나, `App.tsx`·`reducer.ts`·`storage.ts`·`lifeClock.ts`를 고치거나, DB·저장 형식을 바꾸는 작업은 plan mode로 계획을 세우고 승인을 받은 뒤 시작한다.
+- 여러 파일을 고치거나, `src/app/App.tsx`·`src/features/life-clock/model/reducer.ts`·`src/data/local/storage.ts`·`src/domain/time/`를 고치거나, DB·저장 형식을 바꾸는 작업은 plan mode로 계획을 세우고 승인을 받은 뒤 시작한다.
 - 계획에는 수정할 파일 목록, 화면 변화 여부, 검증 방법을 적는다.
 
 ### 작업 공간
