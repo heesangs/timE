@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import type { AppData, LifeSpan, Reaction, Trace } from '../domain/types'
 import { HAND_MS, initialUiState, reducer } from '../features/life-clock/model/reducer'
 import { ageFromBirthDate, canUseLifeSpan, displayAge, LIFE_SPAN_YEARS, roundAge } from '../domain/time/age'
-import { ageToAngle, ageToMinutes, angleToAge, degPerYear } from '../domain/time/clock'
+import { ageToAngle, ageToMinutes, angleToAge } from '../domain/time/clock'
 import { isTraceInLifeSpan, layoutDots, nearestDot } from '../features/life-clock/model/dots'
 import { polarToXY } from '../shared/lib/polar'
 import { formatAgeTimeLong, formatAriaValueText, formatTimeLong } from '../shared/copy/format'
 import { useBackgroundTone } from '../features/life-clock/model/useBackgroundTone'
 import { useEntrySweep } from '../features/life-clock/model/useEntrySweep'
+import { useKeyStep } from '../features/life-clock/model/useKeyStep'
 import { clearAppData, createAppData, saveAppData } from '../data/local/storage'
 import { motionMs } from '../shared/lib/motion'
 import { reset as resetCopy } from '../shared/copy/copy'
@@ -32,7 +33,6 @@ const FIRST_REACTION_DELAY_MS = 2000 // 바늘이 멈춘 뒤 첫 반응 질문�
 const TOOLTIP_MS = 1500
 const SUBMITTED_LINGER_MS = 1000 // "남겼어요" 표시 시간
 const REFLECTION_LINGER_MS = 4000 // 비교 문구 표시 후 NOW로
-const KEY_IDLE_MS = 500 // 키보드 조작이 멈춘 뒤 손 뗀 것으로 간주
 
 interface Flight {
   traceId: string
@@ -83,7 +83,7 @@ export default function App() {
 
   // ---- 베젤 드래그 / 키보드 --------------------------------------------
   const [cardStatus, setCardStatus] = useState<'open' | 'submitted' | 'hidden'>('open')
-  const keyIdleTimer = useRef<number | null>(null)
+  const keyStep = useKeyStep(dispatch, currentAngle, lifeSpan)
 
   const onScrubStart = (angle: number) => {
     setCardStatus('open')
@@ -94,19 +94,8 @@ export default function App() {
 
   const onKeyStep = (deltaYears: number) => {
     setCardStatus('open')
-    dispatch({ type: 'KEY_STEP', deltaAngle: deltaYears * degPerYear(lifeSpan) })
-    if (keyIdleTimer.current !== null) window.clearTimeout(keyIdleTimer.current)
-    keyIdleTimer.current = window.setTimeout(() => {
-      keyIdleTimer.current = null
-      dispatch({ type: 'SCRUB_END', currentAngle, lifeSpan })
-    }, KEY_IDLE_MS)
+    keyStep(deltaYears)
   }
-  useEffect(
-    () => () => {
-      if (keyIdleTimer.current !== null) window.clearTimeout(keyIdleTimer.current)
-    },
-    [],
-  )
 
   // ---- 질문 카드 제출 → 점으로 날아가는 모션 ------------------------------
   const [flight, setFlight] = useState<Flight | null>(null)
