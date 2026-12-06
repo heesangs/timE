@@ -7,7 +7,7 @@ export interface RGB {
   b: number
 }
 
-/** 키 포인트. 색상 값은 tokens.css의 --tone-* 와 같다. */
+/** 배경 톤 키 포인트. 배경 톤 색의 유일한 원천이다. */
 export const TONE_KEYPOINTS: ReadonlyArray<{ minute: number; hex: string }> = [
   { minute: 0, hex: '#0B1020' }, // 깊은 밤
   { minute: 360, hex: '#B8C4D6' }, // 새벽
@@ -69,5 +69,5 @@ export function themeAtMinutes(minutes: number): Theme {
   return themeForBackground(toneAtMinutes(minutes))
 }
 
-/** 첫 화면(온보딩)의 종이 톤. tokens.css의 --color-paper와 같다. */
+/** 첫 화면(온보딩)의 종이 톤. tokens.css의 --color-paper, index.html의 theme-color와 같아야 한다 (tone.test.ts가 검사). */
 export const PAPER_HEX = '#F3F2EE'

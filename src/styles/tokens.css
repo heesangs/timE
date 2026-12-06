@@ -1,10 +1,6 @@
 /* 디자인 토큰. 색상은 디자인 단계에서 조정 가능하도록 전부 변수로 둔다. */
 :root {
-  /* 배경 톤 키 포인트 (tone.ts가 같은 값을 사용) */
-  --tone-midnight: #0b1020;
-  --tone-dawn: #b8c4d6;
-  --tone-noon: #fff4d6;
-  --tone-dusk: #e8a06b;
+  /* 배경 톤(시각별 하늘색)의 원천은 src/lib/tone.ts의 TONE_KEYPOINTS다. 여기에 중복해 두지 않는다. */
 
   /* 첫 화면·설정의 종이 톤과 브랜드 색 */
   --color-paper: #f3f2ee;
