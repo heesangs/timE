@@ -37,7 +37,7 @@ npm run build    # tsc -b && vite build
 
 - **도메인 계산은 순수 함수로.** React, DOM, `copy`, 저장소를 모르게 한다. 위치: `src/domain/` (나이·시각 계산은 `src/domain/time/`). 화면 문자열은 `src/shared/copy/format.ts`가 만든다.
 - **사용자 문구는 `src/shared/copy/`에만.** 컴포넌트·도메인에 한국어 문자열을 하드코딩하지 않는다.
-- **저장소 접근은 `src/data/`에서만.** 지금은 `src/data/local/storage.ts`. 컴포넌트에서 `localStorage`나 Supabase 클라이언트를 직접 호출하지 않는다.
+- **저장소 접근은 `src/data/`에서만.** 화면 쪽(`app/`)은 `src/data/repositories.ts`의 `LifeRepository`와 그 구현(지금은 `src/data/local/LocalLifeRepository.ts`)만 쓴다. `storage.ts`·스키마를 `data/` 밖에서 import하지 않는다. 컴포넌트에서 `localStorage`나 Supabase 클라이언트를 직접 호출하지 않는다.
 - **화면 상태 전이는 `src/features/life-clock/model/reducer.ts`가 유일한 기준이다.** 새 전이를 추가하면 reducer와 테스트를 함께 고친다.
 - **feature끼리 직접 import하지 않는다.** 공유가 필요하면 `shared/`나 `domain/`으로 올리고, 여러 feature를 엮는 일은 `app/`에서 한다.
 - **디자인 토큰은 `src/shared/styles/tokens.css`를 쓴다.** 배경 톤 색의 원천은 `src/features/life-clock/model/tone.ts`다. 새 색·간격을 하드코딩하지 않는다.
@@ -57,8 +57,8 @@ npm run build    # tsc -b && vite build
 | 설정·초기화 | `src/features/settings/ui/SettingsSheet.tsx`, `src/app/useSettings.ts` |
 | 첫 화면 | `src/features/onboarding/ui/` (`OnboardingForm.tsx`, `IntroClock.tsx`) |
 | 배경 톤 | `src/features/life-clock/model/tone.ts`, `useBackgroundTone.ts`, `src/shared/styles/tokens.css` |
-| 저장 | `src/data/local/storage.ts`, `src/domain/types.ts`, `src/app/useLifeData.ts` |
-| 공통 조율 | `src/app/App.tsx`, `src/app/BottomPanel.tsx`, `src/features/life-clock/model/reducer.ts` — **충돌이 잦은 파일. 두 에이전트가 동시에 고치지 않는다** |
+| 저장 | `src/data/`(`repositories.ts`, `local/LocalLifeRepository.ts`, `local/storage.ts`, `local/migrate.ts`, `local/v1.ts`, `schemas/selfLife.ts`), `src/domain/types.ts`, `src/app/useLifeData.ts`, `src/app/App.tsx`(첫 로드) |
+| 공통 조율 | `src/app/LifeApp.tsx`, `src/app/BottomPanel.tsx`, `src/features/life-clock/model/reducer.ts` — **충돌이 잦은 파일. 두 에이전트가 동시에 고치지 않는다** |
 
 ## 4. 테스트와 검증
 
@@ -100,7 +100,7 @@ npm run build    # tsc -b && vite build
 
 ## 7. 회귀 체크리스트 (핵심 경험)
 
-구조 정리나 공통 파일(`app/App.tsx`, `reducer.ts`, `domain/time/`, `data/local/storage.ts`)을 고친 뒤 확인한다.
+구조 정리나 공통 파일(`app/App.tsx`, `app/LifeApp.tsx`, `reducer.ts`, `domain/time/`, `data/`)을 고친 뒤 확인한다.
 
 - [ ] 생년월일 입력 → 시계가 내 시각을 표시 (50세 = 오후 12:00, 25세 = 오전 6:00)
 - [ ] 새로고침하면 첫 화면을 건너뛰고 바늘이 00:00에서 현재로 돈다
@@ -113,7 +113,7 @@ npm run build    # tsc -b && vite build
 - [ ] 키보드 ← → / Shift+← → 로 바늘 이동
 - [ ] 설정: 기준 수명 100/80 전환, 생년월일 재설정, 모든 기록 지우기
 - [ ] `prefers-reduced-motion`에서도 모든 흐름이 동작
-- [ ] 기존 `lifeclock:v1` 데이터가 있는 브라우저에서 기록이 그대로 보인다
+- [ ] 기존 `lifeclock:v1`·`lifeclock:v2` 데이터가 있는 브라우저에서 기록이 그대로 보인다 (v1만 있으면 v2로 옮겨지고 v1은 남는다)
 
 ## 8. 보안과 개인정보
 

@@ -1,90 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  BACKUP_KEY,
-  DATA_VERSION,
-  STORAGE_KEY,
-  clearAppData,
-  createAppData,
-  loadAppData,
-  parseAppData,
-  saveAppData,
-} from './storage'
+import { ageToAngle } from '../../domain/time/clock'
+import { layoutDots } from '../../features/life-clock/model/dots'
+import { migrateV1toV2 } from './migrate'
+import { BACKUP_KEY, STORAGE_KEY, clearAllLifeData, createSelfLife, loadSelfLife, saveSelfLife } from './storage'
+import { parseAppData, V1_BACKUP_KEY, V1_KEY } from './v1'
 
-const trace = { id: 't1', age: 34.2, kind: 'past', text: '첫 직장', createdAt: '2026-01-01T00:00:00.000Z' }
-
-function raw(overrides: Record<string, unknown> = {}): string {
-  return JSON.stringify({
-    version: 1,
-    birthDate: '1990-05-01',
-    lifeSpan: 80,
-    firstReaction: 'hopeful',
-    firstReactionAskedAt: '2026-01-01T00:00:00.000Z',
-    traces: [trace],
-    reflections: [{ before: null, after: 'justRight', createdAt: '2026-01-02T00:00:00.000Z' }],
-    ...overrides,
-  })
-}
-
-describe('parseAppData', () => {
-  it('정상 데이터를 그대로 읽는다', () => {
-    const data = parseAppData(raw())
-    expect(data).toEqual({
-      version: DATA_VERSION,
-      birthDate: '1990-05-01',
-      lifeSpan: 80,
-      firstReaction: 'hopeful',
-      firstReactionAskedAt: '2026-01-01T00:00:00.000Z',
-      traces: [trace],
-      reflections: [{ before: null, after: 'justRight', createdAt: '2026-01-02T00:00:00.000Z' }],
-    })
-  })
-
-  it('값이 없거나 깨졌거나 객체가 아니면 null', () => {
-    expect(parseAppData(null)).toBeNull()
-    expect(parseAppData('')).toBeNull()
-    expect(parseAppData('{not json')).toBeNull()
-    expect(parseAppData('42')).toBeNull()
-    expect(parseAppData('null')).toBeNull()
-  })
-
-  it('version이 다르면 null', () => {
-    expect(parseAppData(raw({ version: 2 }))).toBeNull()
-    expect(parseAppData(raw({ version: undefined }))).toBeNull()
-  })
-
-  it('birthDate가 문자열이 아니면 null', () => {
-    expect(parseAppData(raw({ birthDate: undefined }))).toBeNull()
-    expect(parseAppData(raw({ birthDate: 19900501 }))).toBeNull()
-  })
-
-  it('lifeSpan이 없거나 잘못되면 100으로 읽는다', () => {
-    expect(parseAppData(raw({ lifeSpan: undefined }))?.lifeSpan).toBe(100)
-    expect(parseAppData(raw({ lifeSpan: 90 }))?.lifeSpan).toBe(100)
-  })
-
-  it('잘못된 반응·기록·관점 응답은 걸러낸다', () => {
-    const data = parseAppData(
-      raw({
-        firstReaction: 'angry',
-        firstReactionAskedAt: 123,
-        traces: [trace, { ...trace, id: 't2', kind: 'now' }, { ...trace, id: 3 }, null],
-        reflections: [{ before: 'x', after: 'hopeful', createdAt: 'c' }, { before: 'rushed', after: 'hopeful', createdAt: 'c' }],
-      }),
-    )
-    expect(data?.firstReaction).toBeNull()
-    expect(data?.firstReactionAskedAt).toBeNull()
-    expect(data?.traces).toEqual([trace])
-    expect(data?.reflections).toEqual([{ before: 'rushed', after: 'hopeful', createdAt: 'c' }])
-  })
-
-  it('traces·reflections가 배열이 아니면 빈 배열', () => {
-    const data = parseAppData(raw({ traces: 'x', reflections: undefined }))
-    expect(data?.traces).toEqual([])
-    expect(data?.reflections).toEqual([])
-  })
+/** 실제 v1 형태: UUID와 UUID가 아닌 id가 섞이고, lifeSpan이 없던 시절 데이터. */
+const v1Raw = JSON.stringify({
+  version: 1,
+  birthDate: '1990-05-01',
+  firstReaction: 'hopeful',
+  firstReactionAskedAt: '2026-01-01T00:00:00.000Z',
+  traces: [
+    { id: '6f1c2a5e-8a8b-4f7e-9a51-0d3c2b1a9e77', age: 34.2, kind: 'past', text: '첫 직장', createdAt: '2026-01-01T00:00:00.000Z' },
+    { id: 'm4k2x9-1a2b3c', age: 34.4, kind: 'past', text: '이사', createdAt: '2026-01-02T00:00:00.000Z' },
+    { id: 'z9', age: 60, kind: 'future', text: '바다 옆 집', createdAt: '2026-01-03T00:00:00.000Z' },
+  ],
+  reflections: [{ before: 'hopeful', after: 'justRight', createdAt: '2026-01-04T00:00:00.000Z' }],
 })
 
-/** 메모리 localStorage. 실패를 흉내 낼 수 있다. */
+/** 메모리 localStorage. 쓰기 실패를 흉내 낼 수 있다. */
 function memoryStore() {
   const map = new Map<string, string>()
   let failWrites = false
@@ -101,7 +36,7 @@ function memoryStore() {
   return { store, map, failWrites: (v: boolean) => (failWrites = v) }
 }
 
-describe('loadAppData / saveAppData', () => {
+describe('loadSelfLife / saveSelfLife', () => {
   let mem: ReturnType<typeof memoryStore>
 
   beforeEach(() => {
@@ -113,85 +48,95 @@ describe('loadAppData / saveAppData', () => {
     vi.unstubAllGlobals()
   })
 
+  it('키 이름', () => {
+    expect(STORAGE_KEY).toBe('lifeclock:v2')
+    expect(BACKUP_KEY).toBe('lifeclock:v2:backup')
+  })
+
   it('저장한 데이터를 다시 읽는다', () => {
-    const data = createAppData('1990-05-01')
-    saveAppData(data)
-    expect(loadAppData()).toEqual(data)
-    expect(mem.map.has(BACKUP_KEY)).toBe(false)
+    const data = createSelfLife('1990-05-01')
+    saveSelfLife(data)
+    expect(loadSelfLife()).toEqual(data)
+    expect([...mem.map.keys()]).toEqual([STORAGE_KEY])
   })
 
-  it('저장된 값이 없으면 null이고 백업을 만들지 않는다', () => {
-    expect(loadAppData()).toBeNull()
-    expect(mem.map.has(BACKUP_KEY)).toBe(false)
+  it('아무것도 없으면 null이고 아무 키도 만들지 않는다', () => {
+    expect(loadSelfLife()).toBeNull()
+    expect(mem.map.size).toBe(0)
   })
 
-  it('읽을 수 없는 데이터는 지우기 전에 원본을 백업 키에 보존한다', () => {
-    const original = raw({ version: 2 })
-    mem.map.set(STORAGE_KEY, original)
+  it('v1만 있으면 v2로 옮겨 저장하고, v1 원본은 그대로 둔다', () => {
+    mem.map.set(V1_KEY, v1Raw)
+    const data = loadSelfLife()
+    expect(data).toEqual(migrateV1toV2(parseAppData(v1Raw)!))
+    expect(data?.lifeSpanPref).toBe(100)
+    expect(JSON.parse(mem.map.get(STORAGE_KEY)!)).toEqual(data)
+    expect(mem.map.get(V1_KEY)).toBe(v1Raw)
+  })
 
-    expect(loadAppData()).toBeNull()
+  it('옮기기 전후 점 위치가 같다', () => {
+    mem.map.set(V1_KEY, v1Raw)
+    const before = parseAppData(v1Raw)!
+    const after = loadSelfLife()!
+    const dots = layoutDots(after.events, after.lifeSpanPref)
+    expect(dots.map((d) => [d.id, d.angle, d.radiusOffset, d.kind === 'past', d.text])).toEqual(
+      before.traces.map((t, i) => [t.id, ageToAngle(t.age, before.lifeSpan), i === 1 ? 4 : 0, t.kind === 'past', t.text]),
+    )
+  })
+
+  it('v1과 v2가 모두 있으면 v2를 읽는다', () => {
+    const v2 = createSelfLife('2000-01-01')
+    saveSelfLife(v2)
+    mem.map.set(V1_KEY, v1Raw)
+    expect(loadSelfLife()).toEqual(v2)
+  })
+
+  it('v2를 읽을 수 없으면 백업한 뒤 v1에서 다시 옮긴다', () => {
+    mem.map.set(STORAGE_KEY, '{broken')
+    mem.map.set(V1_KEY, v1Raw)
+    expect(loadSelfLife()?.person.birthOn).toBe('1990-05-01')
+    expect(mem.map.get(BACKUP_KEY)).toBe('{broken')
+  })
+
+  it('v2를 읽을 수 없고 v1도 없으면 백업 후 null', () => {
+    mem.map.set(STORAGE_KEY, '{broken')
+    expect(loadSelfLife()).toBeNull()
     expect(mem.map.has(STORAGE_KEY)).toBe(false)
-    expect(mem.map.get(BACKUP_KEY)).toBe(original)
+    expect(mem.map.get(BACKUP_KEY)).toBe('{broken')
   })
 
-  it('이미 백업이 있으면 덮어쓰지 않는다 (가장 오래된 원본 보존)', () => {
+  it('v2 백업이 이미 있으면 덮어쓰지 않는다', () => {
     mem.map.set(BACKUP_KEY, 'first')
     mem.map.set(STORAGE_KEY, '{broken')
-
-    expect(loadAppData()).toBeNull()
+    expect(loadSelfLife()).toBeNull()
     expect(mem.map.get(BACKUP_KEY)).toBe('first')
   })
 
-  it('백업 저장에 실패하면 원본을 지우지 않는다', () => {
+  it('v2 백업에 실패하면 원본을 지우지 않고, v1로 덮어쓰지도 않는다', () => {
     mem.map.set(STORAGE_KEY, '{broken')
+    mem.map.set(V1_KEY, v1Raw)
     mem.failWrites(true)
-
-    expect(loadAppData()).toBeNull()
+    expect(loadSelfLife()).toBeNull()
     expect(mem.map.get(STORAGE_KEY)).toBe('{broken')
     expect(mem.map.has(BACKUP_KEY)).toBe(false)
   })
 
-  it('모든 기록 지우기는 백업도 지운다', () => {
-    mem.map.set(STORAGE_KEY, raw())
-    mem.map.set(BACKUP_KEY, 'old')
-    clearAppData()
-    expect(mem.map.size).toBe(0)
+  it('v1을 읽을 수 없으면 v1 원본을 백업한 뒤 지운다 (로드맵 1-10)', () => {
+    mem.map.set(V1_KEY, '{broken v1')
+    expect(loadSelfLife()).toBeNull()
+    expect(mem.map.has(V1_KEY)).toBe(false)
+    expect(mem.map.get(V1_BACKUP_KEY)).toBe('{broken v1')
+  })
+
+  it('모든 기록 지우기는 v1·v2와 두 백업을 모두 지운다', () => {
+    for (const k of [STORAGE_KEY, BACKUP_KEY, V1_KEY, V1_BACKUP_KEY]) mem.map.set(k, 'x')
+    mem.map.set('other', 'keep')
+    clearAllLifeData()
+    expect([...mem.map.keys()]).toEqual(['other'])
   })
 
   it('localStorage가 없으면 null', () => {
     vi.stubGlobal('window', {})
-    expect(loadAppData()).toBeNull()
-  })
-})
-
-describe('저장 데이터 파싱', () => {
-  it('기준 수명은 80 또는 100만 읽고, 그 외는 100', () => {
-    const read = (lifeSpan: unknown) =>
-      parseAppData(JSON.stringify({ version: 1, birthDate: '1990-01-01', lifeSpan }))?.lifeSpan
-    expect(read(80)).toBe(80)
-    expect(read(100)).toBe(100)
-    expect(read(90)).toBe(100)
-    expect(read(undefined)).toBe(100)
-  })
-
-  it('version 불일치 / 파싱 실패 → null', () => {
-    expect(STORAGE_KEY).toBe('lifeclock:v1')
-    expect(parseAppData(null)).toBeNull()
-    expect(parseAppData('{')).toBeNull()
-    expect(parseAppData(JSON.stringify({ version: 2, birthDate: '1990-01-01' }))).toBeNull()
-    expect(parseAppData(JSON.stringify({ version: 1 }))).toBeNull()
-  })
-
-  it('정상 데이터는 누락 필드를 기본값으로 채운다', () => {
-    const data = parseAppData(JSON.stringify({ version: 1, birthDate: '1990-01-01', traces: [{ bad: true }] }))
-    expect(data).toEqual({
-      version: 1,
-      birthDate: '1990-01-01',
-      lifeSpan: 100,
-      firstReaction: null,
-      firstReactionAskedAt: null,
-      traces: [],
-      reflections: [],
-    })
+    expect(loadSelfLife()).toBeNull()
   })
 })

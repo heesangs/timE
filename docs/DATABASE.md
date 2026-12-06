@@ -23,9 +23,9 @@
 
 ---
 
-## 1. 현재 데이터 (v1) [사실]
+## 1. 이전 데이터 (v1) [사실]
 
-`localStorage['lifeclock:v1']`에 JSON 하나를 저장한다 (`src/data/local/storage.ts`, `src/domain/types.ts`).
+Phase 2 전까지 `localStorage['lifeclock:v1']`에 JSON 하나를 저장했다. 지금은 v2로 옮길 때 읽기만 한다 (`src/data/local/v1.ts`). 현재 형식(v2)은 9절 2항.
 
 ```ts
 AppData {
@@ -691,11 +691,20 @@ create index event_embeddings_hnsw on public.event_embeddings using hnsw (embedd
 ## 9. 로컬 데이터 이관 (v1 → v2 → 서버)
 
 1. **먼저 (Phase 1):** version이 맞지 않거나 파싱에 실패해도 데이터를 지우지 않는다. 원본을 `lifeclock:v1:backup`에 보존한다.
-2. **v2 로컬 스키마 (Phase 2):** `localStorage['lifeclock:v2']`에 Person(self)과 LifeEvent 형태로 저장한다. **근사 없이 그대로** 옮긴다.
+2. **v2 로컬 스키마 (Phase 2, 적용됨):** `localStorage['lifeclock:v2']`에 Person(self)과 LifeEvent 형태로 저장한다 (`src/domain/types.ts` `SelfLife`, 검증은 `src/data/schemas/selfLife.ts`). **근사 없이 그대로** 옮긴다 (`src/data/local/migrate.ts`).
    - `anchor='age'`, `start_age = age`, `age_min = age_max = age`
    - `kind`: `past → past` (`event_type='memory'`), `future → plan` (`event_type='wish'`)
    - `text → title`, `createdAt → recorded_at`, 로컬에서는 `id`를 그대로 쓴다 (UUID가 아니어도 됨)
    - `birthDate → people.birth_on` (`precision='day'`), `lifeSpan → life_span_pref`
+   - 로컬 Person의 `id`는 `'self'`다. 서버로 옮길 때 서버가 새 id를 만든다.
+   - 저장 형식에는 `age_min`/`age_max`를 넣지 않는다. 나이 기준 기록은 `start_age`가 곧 나이 범위이고, 서버에서는 트리거가 계산한다.
+   - **읽는 순서** (`src/data/local/storage.ts` `loadSelfLife`):
+     1. v2가 있으면 읽는다.
+     2. v2를 읽을 수 없으면 원본을 `lifeclock:v2:backup`에 보존한 뒤 지우고 v1을 찾는다. 이미 백업이 있으면 덮어쓰지 않는다. 백업에 실패하면 원본을 그대로 두고 첫 화면으로 간다.
+     3. v1이 있으면 v2로 옮겨 저장한다. **v1 원본은 지우지 않는다** (이전 버전으로 되돌려도 기록이 보이도록). 다음 저장 형식 변경 때 지운다.
+     4. v1도 읽을 수 없으면 v1 원본을 `lifeclock:v1:backup`에 보존한 뒤 지운다 (1절).
+   - v1 원본을 남기므로, v2가 깨지면 v1을 옮긴 시점의 기록으로 돌아간다. 그 뒤에 남긴 기록은 `lifeclock:v2:backup`에만 있다. 백업을 되살리는 화면은 아직 없다.
+   - "모든 기록 지우기"는 v1·v2와 두 백업을 모두 지운다.
 3. **첫 로그인 (Phase 3):** 로컬 v2 데이터가 있으면 "이 기기의 기록을 계정으로 옮길까요?"를 묻고, Edge Function `import-local`이 한 트랜잭션으로 넣는다.
    - **ID 처리:** 로컬 `id`는 항상 `legacy_id`에 보관한다. 서버 `id`는 로컬 `id`가 올바른 UUID면 그대로 쓰고, 아니면 `uuid_v5(앱 고정 namespace, profile_id ∥ ':' ∥ legacy_id)`로 만든다. 같은 입력이면 항상 같은 UUID가 나온다.
    - **다시 실행해도 안전:** `(person_id, legacy_id)` 유니크 인덱스에 걸리면 건너뛴다(`on conflict do nothing`). 그래서 중간에 실패해서 다시 실행해도 중복이 생기지 않는다.

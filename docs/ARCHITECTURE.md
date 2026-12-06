@@ -241,7 +241,16 @@ src/
 - 목표와 다른 점: `App.tsx`는 150줄 목표에 못 미친 212줄이다. 남은 내용은 훅 연결과 컴포넌트 props이며, 더 나누면 줄만 옮겨진다. feature별 `index.ts`(공개 API)는 쓰는 곳이 `app/` 하나뿐이라 아직 만들지 않았다.
 - 점 배치(`dots.ts`)는 시계가 그리므로 `features/life-clock/model`에 두었다. 기록 제출은 시계 좌표와 기록 카드를 함께 쓰므로 `app/useTraceSubmit.ts`에 있다.
 
+#### Phase 2 결과 (2026-12-06) [사실]
+
+- `app/App.tsx`는 저장소에서 내 인생을 읽은 뒤 그리는 껍데기다. 화면 본체(Phase 1의 `App.tsx`)는 `app/LifeApp.tsx`다.
+- `data/`: `repositories.ts`(`LifeRepository`), `local/LocalLifeRepository.ts`, `local/storage.ts`(v2 읽기·쓰기), `local/migrate.ts`(v1→v2), `local/v1.ts`(v1 읽기 전용), `schemas/selfLife.ts`(valibot)
+- `domain/time/`: `partialDate.ts`, `ageRange.ts`(+ 공유 사례 `ageRange.cases.json`)
+- 경계 검사에 "data/ 밖에서는 `repositories`와 `LocalLifeRepository`만 import" 규칙을 더했다.
+
 ### 3.5 데이터 접근 계층
+
+**[사실, Phase 2]** 지금 `src/data/repositories.ts`의 `LifeRepository`는 화면이 쓰는 메서드만 있다: `loadSelf`, `createSelf`, `saveSelf`(전체 저장), `deleteAll`. 사건 단위 메서드는 서버 구현이 생길 때(Phase 3) 아래 목표 형태로 넓힌다.
 
 ```ts
 // src/data/repositories.ts (목표 형태, 예시)
@@ -268,7 +277,7 @@ export interface PeopleRepository {
 - `LifeRepository`(내 기록)와 `PeopleRepository`(공개 인물)를 나눈다. 앱이 아직 로컬 저장 모드여도 같은 나이 탐색은 `PeopleRepository`로 Supabase의 공개 데이터를 읽는다(anon 키). `PeopleRepository`는 테이블을 직접 읽지 않고 **반환 열이 고정된 공개 함수**(`same_age_events`, `public_person`, `person_timeline`, `event_sources`)만 호출한다. 클라이언트에는 다른 사람 행의 테이블 SELECT 권한이 없다 (`docs/DATABASE.md` 7절).
 - 비로그인 사용자는 `LocalLifeRepository`(localStorage), 로그인 사용자는 `SupabaseLifeRepository`를 쓴다. UI는 어느 쪽인지 모른다.
 - 처음 로그인하면 로컬 데이터를 서버로 한 번 옮기는 `importFromLocal`을 실행한다 (`docs/DATABASE.md` 9절).
-- 비동기 인터페이스로 바꾸는 시점은 Phase 2다. 그 전까지 로컬 구현은 동기 함수를 `Promise`로 감싸기만 한다.
+- 인터페이스는 Phase 2부터 비동기다. 로컬 구현은 동기 함수를 `Promise`로 감싸기만 한다. 첫 로드가 비동기라 `App.tsx`가 읽기를 마친 뒤 `LifeApp`을 그린다.
 - 서버 상태 캐시(TanStack Query 등)는 Phase 3에서 실제로 서버 호출이 생길 때 도입을 검토한다. 지금은 넣지 않는다.
 
 ### 3.6 클라이언트와 서버의 경계
@@ -289,8 +298,9 @@ export interface PeopleRepository {
 ### 3.7 입력 검증
 
 - **[사실]** 지금은 `src/data/local/storage.ts`의 수작업 타입 가드로 검증한다.
-- **제안:** Phase 2에서 `zod`를 도입해 `src/data/schemas/`에 스키마를 두고, 타입을 `z.infer`로 만든다. 같은 스키마를 localStorage 파싱, 폼 검증, Supabase 응답 검증, Edge Function 입력 검증에 쓴다.
-  - 비용: 런타임 의존성 1개 추가, 번들 크기 증가(도입 전에 zod v4 / `zod/mini` / valibot을 이 프로젝트에서 실측해 비교한다). "React 외 런타임 의존성 없음" 원칙(PRD 9절)을 바꾸므로 승인이 필요하다 (`docs/DECISIONS.md` ADR-007).
+- **결정 (Phase 2):** valibot을 도입해 `src/data/schemas/`에 스키마를 둔다 (실측 결과와 이유는 `docs/DECISIONS.md` ADR-007). 같은 스키마를 localStorage 파싱, 폼 검증, Supabase 응답 검증, Edge Function 입력 검증에 쓴다.
+  - 도메인 타입은 `src/domain/types.ts`에 두고, 스키마 출력 타입이 같은지 타입 검사로 고정한다 (`domain/`은 `data/`를 import하지 않는다).
+  - 비용: 런타임 의존성 1개 추가(gzip 약 2.7KB). "React 외 런타임 의존성 없음" 원칙(PRD 9절)을 바꾼다.
   - 대안: 지금처럼 수작업 가드를 유지한다. 엔티티가 3개 이하일 때는 이쪽이 낫다.
 - DB에도 같은 규칙을 제약조건(`check`, `not null`, 길이)으로 한 번 더 건다. 클라이언트 검증만 믿지 않는다.
 

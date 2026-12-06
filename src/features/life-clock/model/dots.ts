@@ -1,5 +1,5 @@
 // 기록(점)을 시계 위에 배치하고, 바늘에 가까운 점을 찾는다.
-import type { Trace } from '../../../domain/types'
+import type { EventKind, LifeEvent } from '../../../domain/types'
 import { LIFE_SPAN_YEARS } from '../../../domain/time/age'
 import { ageToAngle, NOW_SNAP_YEARS } from '../../../domain/time/clock'
 
@@ -8,42 +8,42 @@ export const DOT_TOOLTIP_DEG = 3
 /** 같은 나이(±0.5세)의 점은 이 만큼 바깥으로 밀어 표시한다. */
 export const DOT_OVERLAP_OFFSET = 4
 
-// ---- 점(Trace) -----------------------------------------------------------
+// ---- 점(기록) -------------------------------------------------------------
 
 export interface DotLayout {
   id: string
   angle: number
   /** 겹침으로 바깥으로 밀린 px (viewBox 단위) */
   radiusOffset: number
-  kind: Trace['kind']
+  kind: EventKind
   text: string
 }
 
 /** 기준 수명 안에 있는 기록인지. 밖의 기록은 지우지 않고 숨긴다. */
-export function isTraceInLifeSpan(trace: Pick<Trace, 'age'>, lifeSpan: number = LIFE_SPAN_YEARS): boolean {
-  return trace.age <= lifeSpan
+export function isEventInLifeSpan(event: Pick<LifeEvent, 'startAge'>, lifeSpan: number = LIFE_SPAN_YEARS): boolean {
+  return event.startAge <= lifeSpan
 }
 
 /**
  * 저장 순서대로 배치하고, 같은 나이(±0.5세)의 이전 점 개수만큼 바깥으로 민다.
  * 기준 수명 밖의 기록은 그리지 않는다.
  */
-export function layoutDots(traces: readonly Trace[], lifeSpan: number = LIFE_SPAN_YEARS): DotLayout[] {
-  const sorted = traces
-    .filter((t) => isTraceInLifeSpan(t, lifeSpan))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+export function layoutDots(events: readonly LifeEvent[], lifeSpan: number = LIFE_SPAN_YEARS): DotLayout[] {
+  const sorted = events
+    .filter((e) => isEventInLifeSpan(e, lifeSpan))
+    .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
   return sorted.map((t, i) => {
     let overlaps = 0
     for (let j = 0; j < i; j++) {
       const prev = sorted[j]
-      if (prev && Math.abs(prev.age - t.age) <= NOW_SNAP_YEARS) overlaps += 1
+      if (prev && Math.abs(prev.startAge - t.startAge) <= NOW_SNAP_YEARS) overlaps += 1
     }
     return {
       id: t.id,
-      angle: ageToAngle(t.age, lifeSpan),
+      angle: ageToAngle(t.startAge, lifeSpan),
       radiusOffset: overlaps * DOT_OVERLAP_OFFSET,
       kind: t.kind,
-      text: t.text,
+      text: t.title,
     }
   })
 }

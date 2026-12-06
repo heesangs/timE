@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { AppData, Reaction } from '../../../domain/types'
+import type { Reaction, SelfLife } from '../../../domain/types'
 import { motionMs } from '../../../shared/lib/motion'
 import { useDwell } from '../../../shared/lib/useDwell'
 
@@ -13,7 +13,7 @@ const REFLECTION_LINGER_MS = 4000
 export function useReflectionFlow(
   inReflection: boolean,
   handTransitionMs: number,
-  update: (fn: (d: AppData) => AppData) => void,
+  update: (fn: (d: SelfLife) => SelfLife) => void,
   onDone: () => void,
 ) {
   const reflectionReady = useDwell(inReflection, motionMs(handTransitionMs) + 100)
