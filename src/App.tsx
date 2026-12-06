@@ -227,6 +227,8 @@ export default function App() {
       age: roundAge(exploreAge, lifeSpan),
       kind: ui.phase === 'PAST' ? 'past' : 'future',
       text,
+      // 제출 이벤트 핸들러 안이라 렌더 중 호출이 아니다 (오탐).
+      // oxlint-disable-next-line react/purity
       createdAt: new Date().toISOString(),
     }
     const nextTraces = [...data.traces, trace]
