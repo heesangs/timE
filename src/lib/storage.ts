@@ -4,6 +4,8 @@ import { isLifeSpan, LIFE_SPAN_YEARS } from './lifeClock'
 
 export const STORAGE_KEY = 'lifeclock:v1'
 export const DATA_VERSION = 1 as const
+/** 읽을 수 없는 데이터를 지우기 전에 원본을 보존하는 키. 가장 처음 보존한 원본을 유지한다. */
+export const BACKUP_KEY = 'lifeclock:v1:backup'
 
 export function createAppData(birthDate: string): AppData {
   return {
@@ -26,7 +28,7 @@ function getStore(): Storage | null {
   }
 }
 
-/** version 불일치 또는 파싱 실패 시 null (데이터를 버리고 온보딩으로). */
+/** version 불일치 또는 파싱 실패 시 null (원본은 loadAppData가 백업한 뒤 온보딩으로). */
 export function parseAppData(raw: string | null): AppData | null {
   if (!raw) return null
   try {
@@ -74,9 +76,20 @@ function isReflection(v: unknown): v is AppData['reflections'][number] {
 export function loadAppData(): AppData | null {
   const store = getStore()
   if (!store) return null
-  const data = parseAppData(store.getItem(STORAGE_KEY))
-  if (!data) store.removeItem(STORAGE_KEY)
+  const raw = store.getItem(STORAGE_KEY)
+  const data = parseAppData(raw)
+  if (!data && raw && backupRaw(store, raw)) store.removeItem(STORAGE_KEY)
   return data
+}
+
+/** 원본을 백업 키에 남긴다. 이미 백업이 있으면 그대로 둔다. 원본을 지워도 되면 true. */
+function backupRaw(store: Storage, raw: string): boolean {
+  try {
+    if (store.getItem(BACKUP_KEY) === null) store.setItem(BACKUP_KEY, raw)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function saveAppData(data: AppData): void {
@@ -89,6 +102,9 @@ export function saveAppData(data: AppData): void {
   }
 }
 
+/** 모든 기록 지우기: 보존해 둔 원본도 함께 지운다. */
 export function clearAppData(): void {
-  getStore()?.removeItem(STORAGE_KEY)
+  const store = getStore()
+  store?.removeItem(STORAGE_KEY)
+  store?.removeItem(BACKUP_KEY)
 }
