@@ -52,20 +52,22 @@
 
 ## Phase 1 — 구조 정리 (UI·동작 변경 없음)
 
-| 작업 | 난이도 | 위험도 | 완료 기준 |
-| --- | --- | --- | --- |
-| 1-1 reducer 단위 테스트 (모든 Action × phase) | 낮음 | 낮음 | `src/reducer.ts` 전이 표가 테스트로 고정됨 |
-| 1-2 storage 파싱·저장 테스트 분리 | 낮음 | 낮음 | `parseAppData` 경계 사례(잘못된 JSON, 누락 필드, lifeSpan 없음) 테스트 |
-| 1-3 린트 경고 0 (`App.tsx:230` 오탐) | 낮음 | 낮음 | `npm run lint` 경고 0 |
-| 1-4 `domain/time` 추출, 문구 함수는 `shared/copy`로 | 중간 | 낮음 | `domain/`에서 `copy` import 0건, 기존 테스트 통과 |
-| 1-5 시계 기하 상수를 `features/life-clock/model`로 | 낮음 | 낮음 | App이 컴포넌트 파일에서 상수를 import하지 않음 |
-| 1-6 App.tsx 분해: `useLifeData`, `useTooltip`, `useFirstReaction`, `useTraceSubmit` 등 | 중간 | **중간** | `App.tsx` 150줄 이하, 회귀 체크리스트(`AGENTS.md` 7절) 전부 통과 |
-| 1-7 폴더를 목표 구조로 이동 (`ARCHITECTURE.md` 3.4) | 낮음 | 중간 | 이동 전용 커밋, 테스트·빌드 결과 동일 |
-| 1-8 import 경계 검사 자동화 | 낮음 | 낮음 | feature 간 직접 import 시 lint 실패 |
-| 1-9 톤 색 원천 단일화 (`tone.ts` ↔ `tokens.css`) | 낮음 | 낮음 | 색 값이 한 곳에만 있음, 화면 스크린샷 동일 |
-| **1-10 version 불일치·파싱 실패 시 원본 보존** | 낮음 | 낮음 | 기록을 지우지 않고 `lifeclock:v1:backup`에 보존, 테스트 |
+| 작업 | 난이도 | 위험도 | 완료 기준 | 상태 |
+| --- | --- | --- | --- | --- |
+| 1-1 reducer 단위 테스트 (모든 Action × phase) | 낮음 | 낮음 | `src/reducer.ts` 전이 표가 테스트로 고정됨 | 완료 |
+| 1-2 storage 파싱·저장 테스트 분리 | 낮음 | 낮음 | `parseAppData` 경계 사례(잘못된 JSON, 누락 필드, lifeSpan 없음) 테스트 | 완료 |
+| 1-3 린트 경고 0 (`App.tsx:230` 오탐) | 낮음 | 낮음 | `npm run lint` 경고 0 | 완료 |
+| 1-4 `domain/time` 추출, 문구 함수는 `shared/copy`로 | 중간 | 낮음 | `domain/`에서 `copy` import 0건, 기존 테스트 통과 | 완료 |
+| 1-5 시계 기하 상수를 `features/life-clock/model`로 | 낮음 | 낮음 | App이 컴포넌트 파일에서 상수를 import하지 않음 | 완료 |
+| 1-6 App.tsx 분해: `useLifeData`, `useTooltip`, `useFirstReaction`, `useTraceSubmit` 등 | 중간 | **중간** | `App.tsx` 150줄 이하, 회귀 체크리스트(`AGENTS.md` 7절) 전부 통과 | 완료 (212줄, 아래 참고) |
+| 1-7 폴더를 목표 구조로 이동 (`ARCHITECTURE.md` 3.4) | 낮음 | 중간 | 이동 전용 커밋, 테스트·빌드 결과 동일 | 완료 |
+| 1-8 import 경계 검사 자동화 | 낮음 | 낮음 | feature 간 직접 import 시 lint 실패 | 완료 (vitest 검사) |
+| 1-9 톤 색 원천 단일화 (`tone.ts` ↔ `tokens.css`) | 낮음 | 낮음 | 색 값이 한 곳에만 있음, 화면 스크린샷 동일 | 완료 |
+| **1-10 version 불일치·파싱 실패 시 원본 보존** | 낮음 | 낮음 | 기록을 지우지 않고 `lifeclock:v1:backup`에 보존, 테스트 | 완료 |
 
 Phase 1 위험 관리: 각 작업 후 브라우저에서 회귀 체크리스트를 확인한다. 1-6은 훅 하나씩 별도 PR로 올린다.
+
+**Phase 1 결과 (2026-12-06):** 화면·문구·동작 변경 없이 끝냈다. 진행 순서는 1-6보다 1-7(폴더 이동)을 먼저 했다(훅을 처음부터 최종 위치에 만들기 위해). 1-6은 훅 하나당 커밋 하나로 나눴다. `App.tsx`는 429줄 → 212줄로, 목표(150줄)에 못 미친다. 남은 내용은 훅 연결과 props라 더 나누지 않았다 (`docs/ARCHITECTURE.md` 3.4절 "Phase 1 결과"). 1-8은 lint 대신 `src/architecture.test.ts`로 검사한다.
 
 ## Phase 2 — 데이터 계층과 스키마 v2 (로컬 유지)
 

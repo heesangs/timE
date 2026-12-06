@@ -25,7 +25,7 @@
 
 ## 1. 현재 데이터 (v1) [사실]
 
-`localStorage['lifeclock:v1']`에 JSON 하나를 저장한다 (`src/lib/storage.ts`, `src/types.ts`).
+`localStorage['lifeclock:v1']`에 JSON 하나를 저장한다 (`src/data/local/storage.ts`, `src/domain/types.ts`).
 
 ```ts
 AppData {
@@ -39,8 +39,8 @@ AppData {
 }
 ```
 
-- 기록(Trace)은 **나이에 고정**된다. 생년월일을 바꿔도 점은 같은 나이에 남는다 (`src/lib/copy.ts` `birthDateHint`: "남긴 기록은 그대로 있어요"). v2도 이 동작을 지킨다.
-- `Trace.id`는 보통 UUID지만, 비보안 환경에서는 UUID가 아닌 문자열이다 (`src/App.tsx` `newId()`). 서버 이관 때 처리한다 (9절).
+- 기록(Trace)은 **나이에 고정**된다. 생년월일을 바꿔도 점은 같은 나이에 남는다 (`src/shared/copy/copy.ts` `birthDateHint`: "남긴 기록은 그대로 있어요"). v2도 이 동작을 지킨다.
+- `Trace.id`는 보통 UUID지만, 비보안 환경에서는 UUID가 아닌 문자열이다 (`src/shared/lib/id.ts` `newId()`). 서버 이관 때 처리한다 (9절).
 - 계정과 인생의 주인공이 구분되지 않는다 (한 브라우저 = 한 사람).
 - version이 다르거나 읽을 수 없으면 원본을 `lifeclock:v1:backup`에 보존한 뒤 첫 화면으로 간다 (ROADMAP 1-10 반영). 백업이 이미 있으면 덮어쓰지 않고, 백업 저장에 실패하면 원본을 지우지 않는다. "모든 기록 지우기"는 백업도 지운다. 백업을 되살리는 화면은 아직 없다.
 
