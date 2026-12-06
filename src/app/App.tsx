@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import type { AppData, LifeSpan, Reaction, Trace } from '../domain/types'
+import type { AppData, LifeSpan, Trace } from '../domain/types'
 import { HAND_MS, initialUiState, reducer } from '../features/life-clock/model/reducer'
 import { ageFromBirthDate, canUseLifeSpan, displayAge, LIFE_SPAN_YEARS, roundAge } from '../domain/time/age'
 import { ageToAngle, ageToMinutes, angleToAge } from '../domain/time/clock'
@@ -11,8 +11,8 @@ import { useEntrySweep } from '../features/life-clock/model/useEntrySweep'
 import { useKeyStep } from '../features/life-clock/model/useKeyStep'
 import { useDotTooltip } from '../features/life-clock/model/useDotTooltip'
 import { useFirstReaction } from '../features/reflection/model/useFirstReaction'
+import { useReflectionFlow } from '../features/reflection/model/useReflectionFlow'
 import { clearAppData, createAppData, saveAppData } from '../data/local/storage'
-import { motionMs } from '../shared/lib/motion'
 import { reset as resetCopy } from '../shared/copy/copy'
 import { useDwell } from '../shared/lib/useDwell'
 import { useAnimatedAngle } from '../features/life-clock/model/useAnimatedAngle'
@@ -32,7 +32,6 @@ import styles from './App.module.css'
 
 const DWELL_MS = 500 // 손 뗀 뒤 질문 카드까지
 const SUBMITTED_LINGER_MS = 1000 // "남겼어요" 표시 시간
-const REFLECTION_LINGER_MS = 4000 // 비교 문구 표시 후 NOW로
 
 interface Flight {
   traceId: string
@@ -156,24 +155,12 @@ export default function App() {
 
   // ---- 귀환과 관점 질문 ---------------------------------------------------
   const onReturn = () => dispatch({ type: 'RETURN_TO_NOW', currentAngle })
-  const reflectionReady = useDwell(ui.phase === 'REFLECTION', motionMs(ui.handTransitionMs) + 100)
-  const reflectionTimer = useRef<number | null>(null)
-  useEffect(() => {
-    if (ui.phase !== 'REFLECTION' && reflectionTimer.current !== null) {
-      window.clearTimeout(reflectionTimer.current)
-      reflectionTimer.current = null
-    }
-  }, [ui.phase])
-  const onSelectReflection = (after: Reaction) => {
-    update((d) => ({
-      ...d,
-      reflections: [...d.reflections, { before: d.firstReaction, after, createdAt: new Date().toISOString() }],
-    }))
-    reflectionTimer.current = window.setTimeout(() => {
-      reflectionTimer.current = null
-      dispatch({ type: 'REFLECTION_DONE' })
-    }, REFLECTION_LINGER_MS)
-  }
+  const { reflectionReady, onSelectReflection } = useReflectionFlow(
+    ui.phase === 'REFLECTION',
+    ui.handTransitionMs,
+    update,
+    () => dispatch({ type: 'REFLECTION_DONE' }),
+  )
 
   // ---- 전체 초기화 (상단 나이 길게 누르기) --------------------------------
   const onReset = () => {
