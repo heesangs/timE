@@ -1,0 +1,39 @@
+# PR마다 lint·test·build를 자동으로 돌린다 (로드맵 3-9, AGENTS.md 4절).
+# 마이그레이션·정책 테스트는 supabase/migrations가 생긴 뒤(B0-2) 여기에 추가한다.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [claude/time-mvp-work-trwe6x]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: lint · test · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # 경고가 하나라도 있으면 실패한다 (AGENTS.md 4절: 새 경고 없음).
+      - run: npm run lint -- --deny-warnings
+
+      - run: npm test
+
+      - run: npm run build
