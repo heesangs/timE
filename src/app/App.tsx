@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
-import type { AppData, LifeSpan } from '../domain/types'
+import { useMemo, useReducer, useRef } from 'react'
+import type { LifeSpan } from '../domain/types'
 import { HAND_MS, initialUiState, reducer } from '../features/life-clock/model/reducer'
-import { ageFromBirthDate, canUseLifeSpan, displayAge, LIFE_SPAN_YEARS } from '../domain/time/age'
+import { ageFromBirthDate, displayAge, LIFE_SPAN_YEARS } from '../domain/time/age'
 import { ageToAngle, ageToMinutes, angleToAge } from '../domain/time/clock'
 import { isTraceInLifeSpan, layoutDots } from '../features/life-clock/model/dots'
 import { formatAgeTimeLong, formatAriaValueText, formatTimeLong } from '../shared/copy/format'
@@ -11,8 +11,7 @@ import { useKeyStep } from '../features/life-clock/model/useKeyStep'
 import { useDotTooltip } from '../features/life-clock/model/useDotTooltip'
 import { useFirstReaction } from '../features/reflection/model/useFirstReaction'
 import { useReflectionFlow } from '../features/reflection/model/useReflectionFlow'
-import { clearAppData, createAppData, saveAppData } from '../data/local/storage'
-import { reset as resetCopy } from '../shared/copy/copy'
+import { createAppData, saveAppData } from '../data/local/storage'
 import { useAnimatedAngle } from '../features/life-clock/model/useAnimatedAngle'
 import { OnboardingForm } from '../features/onboarding/ui/OnboardingForm'
 import { LifeClock } from '../features/life-clock/ui/LifeClock'
@@ -24,6 +23,7 @@ import { GuideCaption } from '../features/reflection/ui/GuideCaption'
 import { AppHeader } from './AppHeader'
 import { useLifeData } from './useLifeData'
 import { useTraceSubmit } from './useTraceSubmit'
+import { useSettings } from './useSettings'
 import { SettingsSheet } from '../features/settings/ui/SettingsSheet'
 import { DotFlight } from '../features/traces/ui/DotFlight'
 import styles from './App.module.css'
@@ -108,43 +108,18 @@ export default function App() {
     () => dispatch({ type: 'REFLECTION_DONE' }),
   )
 
-  // ---- 전체 초기화 (상단 나이 길게 누르기) --------------------------------
-  const onReset = () => {
-    if (!window.confirm(resetCopy.confirm)) return
-    clearAppData()
-    setData(null)
-    setFlight(null)
-    setCardStatus('open')
-    setSettingsOpen(false)
-    dispatch({ type: 'RESET' })
-  }
-
-  // ---- 설정: 기준 수명, 나이 재설정 ---------------------------------------
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
-
-  /** 저장 후 바늘을 새 현재 시각으로 돌린다. */
-  const recalibrate = (next: AppData) => {
-    saveAppData(next)
-    setData(next)
-    setFlight(null)
-    setCardStatus('open')
-    const age = ageFromBirthDate(next.birthDate, today)
-    dispatch({ type: 'RECALIBRATE', currentAngle: ageToAngle(age, next.lifeSpan) })
-  }
-
-  const onChangeLifeSpan = (next: LifeSpan) => {
-    if (!data || !canUseLifeSpan(currentAge, next)) return
-    recalibrate({ ...data, lifeSpan: next })
-  }
-
-  const onChangeBirthDate = (birthDate: string) => {
-    if (!data) return
-    const age = ageFromBirthDate(birthDate, today)
-    // 새 나이가 지금 기준 수명을 넘으면 100년으로 되돌린다.
-    const nextLifeSpan = canUseLifeSpan(age, data.lifeSpan) ? data.lifeSpan : LIFE_SPAN_YEARS
-    recalibrate({ ...data, birthDate, lifeSpan: nextLifeSpan })
-  }
+  // ---- 설정과 전체 초기화 ---------------------------------------------------
+  const { settingsOpen, openSettings, closeSettings, onReset, onChangeLifeSpan, onChangeBirthDate } = useSettings(
+    data,
+    currentAge,
+    today,
+    setData,
+    () => {
+      setFlight(null)
+      setCardStatus('open')
+    },
+    dispatch,
+  )
 
   // ---- 렌더 ---------------------------------------------------------------
   if (ui.phase === 'ONBOARDING' || !data) {
@@ -196,7 +171,7 @@ export default function App() {
   return (
     <>
     <main className={styles.app} inert={settingsOpen}>
-      <AppHeader onOpenSettings={() => setSettingsOpen(true)} />
+      <AppHeader onOpenSettings={openSettings} />
       <div className={styles.top}>
         <AgeReadout
           exploreAge={displayedAge}
