@@ -8,11 +8,6 @@ import {
   classifyPosition,
   clampAngle,
   computeDelta,
-  formatAgeTime,
-  formatAgeTimeLong,
-  formatAriaValueText,
-  formatTimeLong,
-  formatTimeShort,
   isInBezel,
   layoutDots,
   nearestDot,
@@ -23,6 +18,7 @@ import {
   polarToXY,
   roundAge,
 } from './lifeClock'
+import { formatAgeTime, formatAgeTimeLong, formatAriaValueText, formatDelta, formatTimeLong, formatTimeShort } from './format'
 import { parseAppData, STORAGE_KEY } from './storage'
 import { birthDateRange, canUseLifeSpan, degPerYear, validateBirthDate } from './lifeClock'
 import { themeAtMinutes, toneHexAtMinutes } from './tone'
@@ -123,11 +119,11 @@ describe('과거/미래/현재 판정', () => {
   })
 
   it('Delta 문구', () => {
-    expect(computeDelta(30, 50).label).toBe('현재보다 20년 전 (-4시간 48분)')
-    expect(computeDelta(65, 50).label).toBe('현재보다 15년 후 (+3시간 36분)')
-    expect(computeDelta(50.2, 50).label).toBe('')
+    expect(formatDelta(computeDelta(30, 50))).toBe('현재보다 20년 전 (-4시간 48분)')
+    expect(formatDelta(computeDelta(65, 50))).toBe('현재보다 15년 후 (+3시간 36분)')
+    expect(formatDelta(computeDelta(50.2, 50))).toBe('')
     expect(computeDelta(50.2, 50).position).toBe('now')
-    expect(computeDelta(49, 50).label).toBe('현재보다 1년 전 (-14분)')
+    expect(formatDelta(computeDelta(49, 50))).toBe('현재보다 1년 전 (-14분)')
   })
 })
 
@@ -232,8 +228,8 @@ describe('기준 수명 80년', () => {
 
   it('Delta 분은 기준 수명에 맞춰 계산', () => {
     // 80년 기준 1년 = 18분, 20년 = 6시간
-    expect(computeDelta(20, 40, 80).label).toBe('현재보다 20년 전 (-6시간 0분)')
-    expect(computeDelta(41, 40, 80).label).toBe('현재보다 1년 후 (+18분)')
+    expect(formatDelta(computeDelta(20, 40, 80))).toBe('현재보다 20년 전 (-6시간 0분)')
+    expect(formatDelta(computeDelta(41, 40, 80))).toBe('현재보다 1년 후 (+18분)')
     expect(formatAgeTime(40, 80)).toBe('40세 · 오후 12:00')
   })
 

@@ -10,9 +10,6 @@ import {
   canUseLifeSpan,
   degPerYear,
   displayAge,
-  formatAgeTimeLong,
-  formatAriaValueText,
-  formatTimeLong,
   isTraceInLifeSpan,
   LIFE_SPAN_YEARS,
   layoutDots,
@@ -20,6 +17,7 @@ import {
   polarToXY,
   roundAge,
 } from './lib/lifeClock'
+import { formatAgeTimeLong, formatAriaValueText, formatTimeLong } from './lib/format'
 import { PAPER_HEX, rgbToHex, themeForBackground, toneAtMinutes } from './lib/tone'
 import { clearAppData, createAppData, loadAppData, saveAppData } from './lib/storage'
 import { motionMs } from './lib/motion'

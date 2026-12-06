@@ -1,7 +1,6 @@
 // 나이 ↔ 시각 ↔ 각도 변환과 판정 규칙. 전부 순수 함수.
 // 기준 수명(lifeSpan)은 사용자가 설정에서 고른다. 생략하면 100년.
 import type { LifeSpan, Position, Trace } from '../types'
-import { readout } from './copy'
 
 export const LIFE_SPAN_YEARS: LifeSpan = 100
 /** 설정에서 고를 수 있는 기준 수명 */
@@ -160,7 +159,7 @@ export function isInBezel(
 export interface TimeParts {
   hour24: number // 0~24
   minute: number // 0~59
-  period: string // 오전/오후
+  isPm: boolean // 오후(12:00 이후)인지. 표시 문구는 shared/copy의 포맷 함수가 만든다.
   hour12: number // 1~12
   mm: string // '09'
 }
@@ -172,41 +171,13 @@ export function minutesToTimeParts(minutes: number): TimeParts {
   const minute = Math.floor(total - hour24 * 60)
   // 24:00은 자정으로 표기한다.
   const h = hour24 % 24
-  const period = h < 12 ? readout.am : readout.pm
   const hour12 = h % 12 === 0 ? 12 : h % 12
-  return { hour24, minute, period, hour12, mm: String(minute).padStart(2, '0') }
-}
-
-/** "오전 8:09" */
-export function formatTimeShort(minutes: number): string {
-  const t = minutesToTimeParts(minutes)
-  return readout.timeShort(t.period, t.hour12, t.mm)
-}
-
-/** "오전 8시 09분" */
-export function formatTimeLong(minutes: number): string {
-  const t = minutesToTimeParts(minutes)
-  return readout.timeLong(t.period, t.hour12, t.mm)
+  return { hour24, minute, isPm: h >= 12, hour12, mm: String(minute).padStart(2, '0') }
 }
 
 /** 표시용 정수 나이. */
 export function displayAge(age: number, lifeSpan: number = LIFE_SPAN_YEARS): number {
   return Math.floor(clampAge(age, lifeSpan))
-}
-
-/** "34세 · 오전 8:09" */
-export function formatAgeTime(age: number, lifeSpan: number = LIFE_SPAN_YEARS): string {
-  return readout.ageTime(displayAge(age, lifeSpan), formatTimeShort(ageToMinutes(age, lifeSpan)))
-}
-
-/** "34세 (오전 8시 09분)" */
-export function formatAgeTimeLong(age: number, lifeSpan: number = LIFE_SPAN_YEARS): string {
-  return readout.ageTimeLong(displayAge(age, lifeSpan), formatTimeLong(ageToMinutes(age, lifeSpan)))
-}
-
-/** aria-valuetext: "34세, 오전 8시 09분" */
-export function formatAriaValueText(age: number, lifeSpan: number = LIFE_SPAN_YEARS): string {
-  return readout.ariaValueText(displayAge(age, lifeSpan), formatTimeLong(ageToMinutes(age, lifeSpan)))
 }
 
 // ---- 판정 ----------------------------------------------------------------
@@ -221,7 +192,9 @@ export interface Delta {
   position: Position
   years: number // 반올림한 정수 (절대값)
   minutes: number // 절대값, 소수
-  label: string // '' (현재) 또는 "현재보다 20년 전 (-4시간 48분)"
+  /** 반올림한 년수를 시간·분으로 (표시용). 문구는 shared/copy의 formatDelta가 만든다. */
+  hours: number
+  mins: number
 }
 
 export function computeDelta(
@@ -240,11 +213,7 @@ export function computeDelta(
     h += 1
     m = 0
   }
-  const hm = readout.hoursMinutes(h, m)
-  let label = ''
-  if (position === 'past') label = readout.deltaPast(years, hm)
-  else if (position === 'future') label = readout.deltaFuture(years, hm)
-  return { position, years, minutes: absMin, label }
+  return { position, years, minutes: absMin, hours: h, mins: m }
 }
 
 // ---- 점(Trace) -----------------------------------------------------------

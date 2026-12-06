@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { ageToMinutes, computeDelta, displayAge, formatTimeShort } from '../lib/lifeClock'
+import { ageToMinutes, computeDelta, displayAge } from '../lib/lifeClock'
+import { formatDelta, formatTimeShort } from '../lib/format'
 import { readout, reset } from '../lib/copy'
 import styles from './AgeReadout.module.css'
 
@@ -50,7 +51,7 @@ export function AgeReadout({ exploreAge, currentAge, lifeSpan, showDelta, onLong
       >
         {readout.ageTime(displayAge(exploreAge, lifeSpan), formatTimeShort(ageToMinutes(exploreAge, lifeSpan)))}
       </div>
-      <div className={`${styles.delta} tabular`}>{(showDelta && delta.label) || readout.now}</div>
+      <div className={`${styles.delta} tabular`}>{(showDelta && formatDelta(delta)) || readout.now}</div>
     </div>
   )
 }
