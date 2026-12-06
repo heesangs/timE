@@ -1,0 +1,90 @@
+{
+  "$comment": "형식 예시. 실제 인물이 아닌 허구 데이터이며 정답셋 측정에 쓰지 않는다.",
+  "fictional": true,
+  "taxonomyVersion": 1,
+  "person": {
+    "slug": "fictional-person",
+    "displayName": "가상 인물",
+    "birth": { "on": "1901-04-12", "precision": "day" },
+    "death": { "on": "1968-01-01", "precision": "year" },
+    "evidence": [
+      { "source": "fic-1", "locator": "1쪽 1문단", "excerpt": "가상 인물은 1901년 4월 12일에 태어났다.", "field": "birth" },
+      { "source": "fic-2", "locator": "연보", "excerpt": "1968년 세상을 떠났다.", "field": "death" }
+    ]
+  },
+  "sources": [
+    { "id": "fic-1", "title": "가상 인물 평전 (허구 자료)", "author": "가상 저자", "sourceType": "biography", "url": null, "license": "fictional", "retention": "reference_only" },
+    { "id": "fic-2", "title": "가상 인물 연보 (허구 자료)", "author": "가상 기관", "sourceType": "official_profile", "url": null, "license": "fictional", "retention": "reference_only" }
+  ],
+  "events": [
+    {
+      "id": "e1",
+      "kind": "past",
+      "eventType": "period",
+      "time": { "anchor": "date", "start": { "on": "1910-01-01", "precision": "decade" }, "end": { "on": "1919-01-01", "precision": "year" } },
+      "title": "바닷가 마을에서 독학",
+      "evidence": [
+        { "source": "fic-1", "locator": "2쪽", "excerpt": "1910년대 내내 바닷가 마을에서 혼자 책을 읽으며 지냈다.", "field": "time" }
+      ],
+      "terms": [{ "term": "theme:education", "weight": 1 }, { "term": "value:learning", "weight": 0.5 }]
+    },
+    {
+      "id": "e2",
+      "kind": "past",
+      "eventType": "turning_point",
+      "time": { "anchor": "date", "start": { "on": "1923-01-01", "precision": "year" } },
+      "title": "인쇄소를 그만두고 도시로 떠남",
+      "evidence": [
+        { "source": "fic-1", "locator": "14쪽 2문단", "excerpt": "1923년 여름, 인쇄소 일을 그만두고 도시로 떠났다. 이 결정이 그 뒤의 삶을 바꾸었다.", "field": "time" }
+      ],
+      "choice": {
+        "options": [{ "label": "인쇄소에 남기", "chosen": false }, { "label": "도시로 떠나기", "chosen": true }],
+        "rationale": "스스로 고른 일을 하고 싶었다",
+        "outcome": null,
+        "evidence": [
+          { "source": "fic-1", "locator": "14쪽 3문단", "excerpt": "남들이 정해 준 일이 아니라 스스로 고른 일을 하고 싶었다고 훗날 적었다.", "field": "choice.rationale" }
+        ]
+      },
+      "terms": [{ "term": "theme:migration", "weight": 1 }, { "term": "value:freedom", "weight": 1 }, { "term": "concern:leaving-or-staying", "weight": 0.5 }]
+    },
+    {
+      "id": "e3",
+      "kind": "past",
+      "eventType": "failure",
+      "time": { "anchor": "date", "start": { "on": "1927-06-01", "precision": "month" } },
+      "title": "첫 잡지 폐간",
+      "evidence": [
+        { "source": "fic-2", "locator": "연보 1927년", "excerpt": "1927년 6월, 처음 만든 잡지가 세 호 만에 폐간되었다.", "field": "time" }
+      ],
+      "terms": [{ "term": "theme:founding", "weight": 1 }]
+    },
+    {
+      "id": "e4",
+      "kind": "past",
+      "eventType": "challenge",
+      "time": { "anchor": "age", "startAge": 35, "endAge": null },
+      "title": "두 번째 잡지 창간",
+      "evidence": [
+        { "source": "fic-1", "locator": "41쪽", "excerpt": "서른다섯에 다시 잡지를 만들기로 했다.", "field": "time" }
+      ],
+      "terms": [{ "term": "theme:challenge", "weight": 1 }, { "term": "trait:persistent", "weight": 0.5 }]
+    },
+    {
+      "id": "e5",
+      "kind": "past",
+      "eventType": "achievement",
+      "time": { "anchor": "date", "start": { "on": "1940-11-03", "precision": "day" } },
+      "title": "잡지 100호 발행",
+      "evidence": [
+        { "source": "fic-2", "locator": "연보 1940년", "excerpt": "1940년 11월 3일 잡지 100호를 냈다.", "field": "time" }
+      ],
+      "terms": [{ "term": "theme:recognition", "weight": 0.5 }, { "term": "trait:persistent", "weight": 1 }]
+    }
+  ],
+  "personTerms": [
+    { "term": "trait:persistent", "weight": 1, "evidenceEvents": ["e4", "e5"] }
+  ],
+  "writtenBy": "example",
+  "reviewedBy": null,
+  "reviewedAt": null
+}

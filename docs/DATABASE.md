@@ -158,6 +158,8 @@ grant execute on function public.same_age_events(numeric, int) to anon, authenti
 
 ### 4.1 사건 유형 (`event_type`)
 
+> 각 유형의 정의, 겹칠 때의 우선순위, 날짜 정확도를 적는 규칙은 `docs/TAXONOMY.md`(B1, 초안)를 따른다.
+
 `milestone`(출생·졸업·결혼 등 이정표) · `choice`(중요한 선택) · `challenge`(도전) · `failure`(실패·좌절) · `turning_point`(전환점) · `achievement`(성취) · `loss`(상실) · `period`(기간 경험) · `memory`(사용자 기억, v1 past) · `wish`(사용자 바람, v1 future)
 
 - 고정 어휘이고 `taxonomy_version`으로 버전을 관리한다. 값을 추가할 수는 있지만, 지우려면 이관이 필요하다.
@@ -177,6 +179,7 @@ grant execute on function public.same_age_events(numeric, int) to anon, authenti
 ### 4.3 가치관·고민·성향·주제 (`taxonomy_terms`)
 
 - `facet`: `value`(가치관) · `concern`(고민) · `trait`(성향) · `theme`(경험 주제) · `interest`(관심사)
+- v1 목록과 연결 규칙(사건당 최대 3개, 인물 분류어는 근거 사건 2개 이상)은 `docs/TAXONOMY.md`, 시드 원본은 `ingestion/taxonomy/v1.json`이다.
 - 계층 구조(`parent_id`)와 버전을 가진 **통제 어휘**다. 자유 태그는 AI 매칭을 흩뜨리므로 쓰지 않는다. 새 어휘는 reviewer가 승인해서 추가한다.
 - 연결: `event_terms(event_id, term_id, weight, claim_id)`, `person_terms(person_id, term_id, weight, claim_id)`. 인물의 가치관은 반드시 근거 사건이나 근거 claim에 연결한다. 공개 버전에는 승인 시점의 연결을 `terms_snapshot`으로 고정한다.
 
