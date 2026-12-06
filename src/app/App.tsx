@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import type { AppData, LifeSpan, Reaction, Trace } from '../domain/types'
 import { HAND_MS, initialUiState, reducer } from '../features/life-clock/model/reducer'
 import { ageFromBirthDate, canUseLifeSpan, displayAge, LIFE_SPAN_YEARS, roundAge } from '../domain/time/age'
-import { ageToAngle, ageToMinutes, angleToAge, angleToMinutes, degPerYear } from '../domain/time/clock'
+import { ageToAngle, ageToMinutes, angleToAge, degPerYear } from '../domain/time/clock'
 import { isTraceInLifeSpan, layoutDots, nearestDot } from '../features/life-clock/model/dots'
 import { polarToXY } from '../shared/lib/polar'
 import { formatAgeTimeLong, formatAriaValueText, formatTimeLong } from '../shared/copy/format'
-import { PAPER_HEX, rgbToHex, themeForBackground, toneAtMinutes } from '../features/life-clock/model/tone'
+import { useBackgroundTone } from '../features/life-clock/model/useBackgroundTone'
 import { clearAppData, createAppData, saveAppData } from '../data/local/storage'
 import { motionMs } from '../shared/lib/motion'
 import { reset as resetCopy } from '../shared/copy/copy'
@@ -67,16 +67,7 @@ export default function App() {
   const displayedAge = angleToAge(displayAngle, lifeSpan)
 
   // ---- 배경 톤 ----------------------------------------------------------
-  useEffect(() => {
-    const root = document.documentElement
-    // 첫 화면은 종이 톤, 시계 화면은 바늘 시각에 따른 하늘 톤.
-    const onboardingScreen = ui.phase === 'ONBOARDING'
-    const rgb = toneAtMinutes(angleToMinutes(displayAngle))
-    const bg = onboardingScreen ? PAPER_HEX : rgbToHex(rgb)
-    root.style.setProperty('--color-bg', bg)
-    root.dataset.theme = onboardingScreen ? 'light' : themeForBackground(rgb)
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)
-  }, [displayAngle, ui.phase])
+  useBackgroundTone(displayAngle, ui.phase === 'ONBOARDING')
 
   // ---- 진입 연출: 바늘이 00:00에서 현재까지 회전 -------------------------
   const [sweepKey, setSweepKey] = useState(() => (data ? 1 : 0))
