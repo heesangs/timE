@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AppData, Reaction } from '../../../domain/types'
+import type { Reaction, SelfLife } from '../../../domain/types'
 import { motionMs } from '../../../shared/lib/motion'
 
 /** 바늘이 멈춘 뒤 첫 반응 질문까지 */
@@ -11,9 +11,9 @@ const FIRST_REACTION_DELAY_MS = 2000
  */
 export function useFirstReaction(
   atNow: boolean,
-  data: AppData | null,
+  data: SelfLife | null,
   handTransitionMs: number,
-  update: (fn: (d: AppData) => AppData) => void,
+  update: (fn: (d: SelfLife) => SelfLife) => void,
 ) {
   const [firstReactionOpen, setFirstReactionOpen] = useState(false)
   const firstReactionPending = atNow && data !== null && data.firstReactionAskedAt === null

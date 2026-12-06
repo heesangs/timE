@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AppData } from '../domain/types'
-import { loadAppData, saveAppData } from '../data/local/storage'
+import type { SelfLife } from '../domain/types'
+import { loadSelfLife, saveSelfLife } from '../data/local/storage'
 
 /**
  * 저장된 데이터와 오늘 날짜.
@@ -8,7 +8,7 @@ import { loadAppData, saveAppData } from '../data/local/storage'
  * `update`는 바꾼 데이터를 바로 저장한다.
  */
 export function useLifeData() {
-  const [data, setData] = useState<AppData | null>(() => loadAppData())
+  const [data, setData] = useState<SelfLife | null>(() => loadSelfLife())
 
   const [today, setToday] = useState(() => new Date())
   useEffect(() => {
@@ -16,11 +16,11 @@ export function useLifeData() {
     return () => window.clearInterval(id)
   }, [])
 
-  const update = useCallback((fn: (d: AppData) => AppData) => {
+  const update = useCallback((fn: (d: SelfLife) => SelfLife) => {
     setData((prev) => {
       if (!prev) return prev
       const next = fn(prev)
-      saveAppData(next)
+      saveSelfLife(next)
       return next
     })
   }, [])

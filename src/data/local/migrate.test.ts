@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AppData } from '../../domain/types'
+import type { AppData } from './v1'
 import { parseSelfLife } from '../schemas/selfLife'
 import { LOCAL_SELF_ID, migrateV1toV2 } from './migrate'
 

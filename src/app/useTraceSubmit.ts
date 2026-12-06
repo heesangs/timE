@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import type { AppData, Trace, TraceKind } from '../domain/types'
+import type { LifeEvent, SelfLife, TraceKind } from '../domain/types'
 import { roundAge } from '../domain/time/age'
 import { layoutDots } from '../features/life-clock/model/dots'
 import { CX, CY, DOT_RADIUS, VIEW } from '../features/life-clock/model/geometry'
@@ -26,12 +26,12 @@ export interface Flight {
  * 시계(점 배치·좌표)와 기록 카드를 함께 엮으므로 app에 둔다.
  */
 export function useTraceSubmit(
-  data: AppData | null,
+  data: SelfLife | null,
   exploringKind: TraceKind | null,
   exploreAge: number,
   lifeSpan: number,
   svgRef: RefObject<SVGSVGElement | null>,
-  update: (fn: (d: AppData) => AppData) => void,
+  update: (fn: (d: SelfLife) => SelfLife) => void,
 ) {
   const [cardStatus, setCardStatus] = useState<CardStatus>('open')
   const [flight, setFlight] = useState<Flight | null>(null)
@@ -42,26 +42,30 @@ export function useTraceSubmit(
 
   const onSubmitTrace = (text: string, fromRect: DOMRect) => {
     if (!data || !exploringKind) return
-    const trace: Trace = {
+    const past = exploringKind === 'past'
+    const event: LifeEvent = {
       id: newId(),
-      age: roundAge(exploreAge, lifeSpan),
-      kind: exploringKind,
-      text,
+      kind: past ? 'past' : 'plan',
+      eventType: past ? 'memory' : 'wish',
+      anchor: 'age',
+      startAge: roundAge(exploreAge, lifeSpan),
+      endAge: null,
+      title: text,
       // 제출 이벤트 핸들러 안이라 렌더 중 호출이 아니다 (오탐).
       // oxlint-disable-next-line react/purity
-      createdAt: new Date().toISOString(),
+      recordedAt: new Date().toISOString(),
     }
-    const nextTraces = [...data.traces, trace]
-    update((d) => ({ ...d, traces: [...d.traces, trace] }))
+    const nextEvents = [...data.events, event]
+    update((d) => ({ ...d, events: [...d.events, event] }))
 
     // 점이 박힐 화면 좌표
-    const layout = layoutDots(nextTraces, lifeSpan).find((d) => d.id === trace.id)
+    const layout = layoutDots(nextEvents, lifeSpan).find((d) => d.id === event.id)
     const svg = svgRef.current
     if (layout && svg) {
       const rect = svg.getBoundingClientRect()
       const scale = rect.width / VIEW
       const p = polarToXY(CX, CY, DOT_RADIUS + layout.radiusOffset, layout.angle)
-      setFlight({ traceId: trace.id, text, fromRect, to: { x: rect.left + p.x * scale, y: rect.top + p.y * scale } })
+      setFlight({ traceId: event.id, text, fromRect, to: { x: rect.left + p.x * scale, y: rect.top + p.y * scale } })
     }
 
     setCardStatus('submitted')

@@ -1,5 +1,6 @@
 // v1 → v2 변환 (docs/DATABASE.md 9절 2항). 근사 없이 그대로 옮기는 순수 함수.
-import type { AppData, LifeEvent, SelfLife, Trace } from '../../domain/types'
+import type { LifeEvent, SelfLife } from '../../domain/types'
+import type { AppData, Trace } from './v1'
 
 /** 로컬에서 내 Person의 id. 서버로 옮길 때 서버가 새 id를 만든다 (DATABASE.md 9절 3항). */
 export const LOCAL_SELF_ID = 'self'

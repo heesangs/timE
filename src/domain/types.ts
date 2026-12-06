@@ -1,33 +1,16 @@
 export type Reaction = 'rushed' | 'justRight' | 'hopeful'
 // 표시 문구: rushed=조금 조급해요, justRight=딱 좋은 속도예요, hopeful=앞으로가 기대돼요
 
+/** 질문 카드가 묻는 쪽 (화면 상태). 저장할 때는 EventKind로 바꾼다. */
 export type TraceKind = 'past' | 'future'
 
 /** 기준 수명: 이 나이가 시계의 24:00이 된다. */
 export type LifeSpan = 100 | 80
 
-export interface Trace {
-  id: string // crypto.randomUUID()
-  age: number // 소수 1자리 (예: 34.2)
-  kind: TraceKind
-  text: string // 1~20자
-  createdAt: string // ISO 8601
-}
-
 export interface Reflection {
   before: Reaction | null // firstReaction (건너뛰면 null)
   after: Reaction
   createdAt: string
-}
-
-export interface AppData {
-  version: 1
-  birthDate: string // 'YYYY-MM-DD'
-  lifeSpan: LifeSpan // 기준 수명 (기본 100). 없던 데이터는 100으로 읽는다.
-  firstReaction: Reaction | null
-  firstReactionAskedAt: string | null
-  traces: Trace[]
-  reflections: Reflection[] // 세션마다 최대 1개 추가
 }
 
 /** 과거/미래/현재 판정 결과 */

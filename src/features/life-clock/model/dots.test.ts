@@ -1,21 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import type { Trace } from '../../../domain/types'
+import type { EventKind, LifeEvent } from '../../../domain/types'
 import { layoutDots, nearestDot } from './dots'
 
 describe('점(Trace)', () => {
-  const t = (id: string, age: number, createdAt: string, kind: Trace['kind'] = 'past'): Trace => ({
+  const t = (id: string, startAge: number, recordedAt: string, kind: EventKind = 'past'): LifeEvent => ({
     id,
-    age,
     kind,
-    text: id,
-    createdAt,
+    eventType: kind === 'past' ? 'memory' : 'wish',
+    anchor: 'age',
+    startAge,
+    endAge: null,
+    title: id,
+    recordedAt,
   })
 
   it('겹치는 점은 4px씩 바깥으로', () => {
     const dots = layoutDots([
       t('b', 34.2, '2026-01-02T00:00:00Z'),
       t('a', 34.0, '2026-01-01T00:00:00Z'),
-      t('c', 60, '2026-01-03T00:00:00Z', 'future'),
+      t('c', 60, '2026-01-03T00:00:00Z', 'plan'),
       t('d', 34.4, '2026-01-04T00:00:00Z'),
     ])
     expect(dots.map((d) => d.id)).toEqual(['a', 'b', 'c', 'd'])

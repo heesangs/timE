@@ -1,20 +1,23 @@
 // localStorage 읽기/쓰기는 이 파일에서만 한다.
-import type { AppData } from '../../domain/types'
-import { isLifeSpan, LIFE_SPAN_YEARS } from '../../domain/time/age'
+// 저장 형식 v2(`lifeclock:v2`)를 쓴다. v2가 없으면 v1을 읽어 옮기고, v1 원본은 되돌리기용으로 남긴다.
+import type { SelfLife } from '../../domain/types'
+import { LIFE_SPAN_YEARS } from '../../domain/time/age'
+import { parseSelfLife, SELF_LIFE_VERSION } from '../schemas/selfLife'
+import { LOCAL_SELF_ID, migrateV1toV2 } from './migrate'
+import { parseAppData, V1_BACKUP_KEY, V1_KEY } from './v1'
 
-export const STORAGE_KEY = 'lifeclock:v1'
-export const DATA_VERSION = 1 as const
-/** 읽을 수 없는 데이터를 지우기 전에 원본을 보존하는 키. 가장 처음 보존한 원본을 유지한다. */
-export const BACKUP_KEY = 'lifeclock:v1:backup'
+export const STORAGE_KEY = 'lifeclock:v2'
+/** 읽을 수 없는 v2 데이터를 지우기 전에 원본을 보존하는 키. 가장 처음 보존한 원본을 유지한다. */
+export const BACKUP_KEY = 'lifeclock:v2:backup'
 
-export function createAppData(birthDate: string): AppData {
+export function createSelfLife(birthOn: string): SelfLife {
   return {
-    version: DATA_VERSION,
-    birthDate,
-    lifeSpan: LIFE_SPAN_YEARS,
+    version: SELF_LIFE_VERSION,
+    person: { id: LOCAL_SELF_ID, birthOn, birthPrecision: 'day' },
+    lifeSpanPref: LIFE_SPAN_YEARS,
     firstReaction: null,
     firstReactionAskedAt: null,
-    traces: [],
+    events: [],
     reflections: [],
   }
 }
@@ -28,83 +31,58 @@ function getStore(): Storage | null {
   }
 }
 
-/** version 불일치 또는 파싱 실패 시 null (원본은 loadAppData가 백업한 뒤 온보딩으로). */
-export function parseAppData(raw: string | null): AppData | null {
-  if (!raw) return null
-  try {
-    const data: unknown = JSON.parse(raw)
-    if (!data || typeof data !== 'object') return null
-    const d = data as Record<string, unknown>
-    if (d.version !== DATA_VERSION) return null
-    if (typeof d.birthDate !== 'string') return null
-    return {
-      version: DATA_VERSION,
-      birthDate: d.birthDate,
-      lifeSpan: isLifeSpan(d.lifeSpan) ? d.lifeSpan : LIFE_SPAN_YEARS,
-      firstReaction: isReaction(d.firstReaction) ? d.firstReaction : null,
-      firstReactionAskedAt: typeof d.firstReactionAskedAt === 'string' ? d.firstReactionAskedAt : null,
-      traces: Array.isArray(d.traces) ? d.traces.filter(isTrace) : [],
-      reflections: Array.isArray(d.reflections) ? d.reflections.filter(isReflection) : [],
-    }
-  } catch {
-    return null
-  }
-}
-
-function isReaction(v: unknown): v is AppData['firstReaction'] & string {
-  return v === 'rushed' || v === 'justRight' || v === 'hopeful'
-}
-
-function isTrace(v: unknown): v is AppData['traces'][number] {
-  if (!v || typeof v !== 'object') return false
-  const t = v as Record<string, unknown>
-  return (
-    typeof t.id === 'string' &&
-    typeof t.age === 'number' &&
-    (t.kind === 'past' || t.kind === 'future') &&
-    typeof t.text === 'string' &&
-    typeof t.createdAt === 'string'
-  )
-}
-
-function isReflection(v: unknown): v is AppData['reflections'][number] {
-  if (!v || typeof v !== 'object') return false
-  const r = v as Record<string, unknown>
-  return (r.before === null || isReaction(r.before)) && isReaction(r.after) && typeof r.createdAt === 'string'
-}
-
-export function loadAppData(): AppData | null {
+/**
+ * 저장된 내 인생을 읽는다. 없거나 읽을 수 없으면 null (첫 화면으로).
+ * 1. v2가 있으면 읽는다. 읽을 수 없으면 원본을 백업한 뒤 지우고 v1을 찾는다.
+ *    백업에 실패하면 원본을 그대로 두고 null.
+ * 2. v1이 있으면 v2로 옮겨 저장한다. v1 원본은 지우지 않는다.
+ * 3. v1도 읽을 수 없으면 v1 원본을 백업한 뒤 지운다 (로드맵 1-10).
+ */
+export function loadSelfLife(): SelfLife | null {
   const store = getStore()
   if (!store) return null
+
   const raw = store.getItem(STORAGE_KEY)
-  const data = parseAppData(raw)
-  if (!data && raw && backupRaw(store, raw)) store.removeItem(STORAGE_KEY)
-  return data
+  if (raw !== null) {
+    const data = parseSelfLife(raw)
+    if (data) return data
+    if (!backupRaw(store, BACKUP_KEY, raw)) return null
+    store.removeItem(STORAGE_KEY)
+  }
+
+  const rawV1 = store.getItem(V1_KEY)
+  const v1 = parseAppData(rawV1)
+  if (v1) {
+    const migrated = migrateV1toV2(v1)
+    saveSelfLife(migrated)
+    return migrated
+  }
+  if (rawV1 && backupRaw(store, V1_BACKUP_KEY, rawV1)) store.removeItem(V1_KEY)
+  return null
 }
 
 /** 원본을 백업 키에 남긴다. 이미 백업이 있으면 그대로 둔다. 원본을 지워도 되면 true. */
-function backupRaw(store: Storage, raw: string): boolean {
+function backupRaw(store: Storage, key: string, raw: string): boolean {
   try {
-    if (store.getItem(BACKUP_KEY) === null) store.setItem(BACKUP_KEY, raw)
+    if (store.getItem(key) === null) store.setItem(key, raw)
     return true
   } catch {
     return false
   }
 }
 
-export function saveAppData(data: AppData): void {
+export function saveSelfLife(data: SelfLife): void {
   const store = getStore()
   if (!store) return
   try {
     store.setItem(STORAGE_KEY, JSON.stringify(data))
   } catch {
-    // 저장 공간 부족 등은 조용히 무시한다 (기록은 선택).
+    // 저장 공간 부족 등은 조용히 무시한다 (기록은 선택). 알림은 로드맵 2-7.
   }
 }
 
-/** 모든 기록 지우기: 보존해 둔 원본도 함께 지운다. */
-export function clearAppData(): void {
+/** 모든 기록 지우기: v1·v2와 보존해 둔 원본을 모두 지운다. */
+export function clearAllLifeData(): void {
   const store = getStore()
-  store?.removeItem(STORAGE_KEY)
-  store?.removeItem(BACKUP_KEY)
+  for (const key of [STORAGE_KEY, BACKUP_KEY, V1_KEY, V1_BACKUP_KEY]) store?.removeItem(key)
 }

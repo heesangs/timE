@@ -3,7 +3,7 @@ import type { LifeSpan } from '../domain/types'
 import { HAND_MS, initialUiState, reducer } from '../features/life-clock/model/reducer'
 import { ageFromBirthDate, displayAge, LIFE_SPAN_YEARS } from '../domain/time/age'
 import { ageToAngle, ageToMinutes, angleToAge } from '../domain/time/clock'
-import { isTraceInLifeSpan, layoutDots } from '../features/life-clock/model/dots'
+import { isEventInLifeSpan, layoutDots } from '../features/life-clock/model/dots'
 import { formatAgeTimeLong, formatAriaValueText, formatTimeLong } from '../shared/copy/format'
 import { useBackgroundTone } from '../features/life-clock/model/useBackgroundTone'
 import { useEntrySweep } from '../features/life-clock/model/useEntrySweep'
@@ -11,7 +11,7 @@ import { useKeyStep } from '../features/life-clock/model/useKeyStep'
 import { useDotTooltip } from '../features/life-clock/model/useDotTooltip'
 import { useFirstReaction } from '../features/reflection/model/useFirstReaction'
 import { useReflectionFlow } from '../features/reflection/model/useReflectionFlow'
-import { createAppData, saveAppData } from '../data/local/storage'
+import { createSelfLife, saveSelfLife } from '../data/local/storage'
 import { useAnimatedAngle } from '../features/life-clock/model/useAnimatedAngle'
 import { OnboardingForm } from '../features/onboarding/ui/OnboardingForm'
 import { LifeClock } from '../features/life-clock/ui/LifeClock'
@@ -30,11 +30,11 @@ export default function App() {
   const [ui, dispatch] = useReducer(reducer, data !== null, initialUiState)
   const svgRef = useRef<SVGSVGElement>(null)
 
-  const lifeSpan: LifeSpan = data?.lifeSpan ?? LIFE_SPAN_YEARS
-  const currentAge = data ? ageFromBirthDate(data.birthDate, today) : 0
+  const lifeSpan: LifeSpan = data?.lifeSpanPref ?? LIFE_SPAN_YEARS
+  const currentAge = data ? ageFromBirthDate(data.person.birthOn, today) : 0
   const currentAngle = ageToAngle(currentAge, lifeSpan)
-  const dots = useMemo(() => layoutDots(data?.traces ?? [], lifeSpan), [data?.traces, lifeSpan])
-  const hiddenTraceCount = data ? data.traces.filter((t) => !isTraceInLifeSpan(t, lifeSpan)).length : 0
+  const dots = useMemo(() => layoutDots(data?.events ?? [], lifeSpan), [data?.events, lifeSpan])
+  const hiddenTraceCount = data ? data.events.filter((e) => !isEventInLifeSpan(e, lifeSpan)).length : 0
 
   const isScrubbing = ui.phase === 'SCRUBBING'
   const isExploring = ui.phase === 'PAST' || ui.phase === 'FUTURE'
@@ -52,8 +52,8 @@ export default function App() {
   const { revealStagger, startSweep } = useEntrySweep(data !== null, currentAngle, dispatch)
 
   const onBirthDateSubmit = (birthDate: string) => {
-    const next = createAppData(birthDate)
-    saveAppData(next)
+    const next = createSelfLife(birthDate)
+    saveSelfLife(next)
     setData(next)
     dispatch({ type: 'ENTER_NOW', angle: 0, transitionMs: HAND_MS.enter })
     startSweep()
@@ -198,7 +198,7 @@ export default function App() {
     {settingsOpen && (
       <SettingsSheet
         lifeSpan={lifeSpan}
-        birthDate={data.birthDate}
+        birthDate={data.person.birthOn}
         currentAge={currentAge}
         hiddenTraceCount={hiddenTraceCount}
         onChangeLifeSpan={onChangeLifeSpan}

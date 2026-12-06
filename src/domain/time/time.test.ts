@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Trace } from '../types'
+import type { LifeEvent } from '../types'
 import { ageFromBirthDate, birthDateRange, canUseLifeSpan, parseBirthDate, roundAge, validateBirthDate } from './age'
 import { ageToAngle, ageToMinutes, angleToAge, classifyPosition, clampAngle, computeDelta, degPerYear, nextHandAngle, normalizeAngle } from './clock'
 import { arcPath, polarToXY } from '../../shared/lib/polar'
@@ -129,10 +129,17 @@ describe('기준 수명 80년', () => {
   })
 
   it('기준 수명 밖의 기록은 그리지 않는다', () => {
-    const traces: Trace[] = [
-      { id: 'a', age: 30, kind: 'past', text: 'a', createdAt: '2026-01-01T00:00:00Z' },
-      { id: 'b', age: 90, kind: 'future', text: 'b', createdAt: '2026-01-02T00:00:00Z' },
-    ]
+    const event = (id: string, startAge: number, recordedAt: string): LifeEvent => ({
+      id,
+      kind: 'past',
+      eventType: 'memory',
+      anchor: 'age',
+      startAge,
+      endAge: null,
+      title: id,
+      recordedAt,
+    })
+    const traces = [event('a', 30, '2026-01-01T00:00:00Z'), event('b', 90, '2026-01-02T00:00:00Z')]
     expect(layoutDots(traces, 80).map((d) => d.id)).toEqual(['a'])
     expect(layoutDots(traces, 80)[0]!.angle).toBe(135)
     expect(layoutDots(traces).map((d) => d.id)).toEqual(['a', 'b'])
