@@ -1,0 +1,95 @@
+{
+  "description": "나이 범위 계산 공유 사례. src/domain/time/ageRange.ts와 DB 함수 private.compute_age_range가 모두 통과해야 한다 (AGENTS.md 4절). 나이 = 일수 / 365.25, 소수 2자리 반올림. expected가 null이면 계산할 수 없음.",
+  "cases": [
+    {
+      "name": "나이 기준, 한 시점",
+      "birth": null,
+      "event": { "anchor": "age", "start_age": 34.2, "end_age": null },
+      "expected": { "age_min": 34.2, "age_max": 34.2 }
+    },
+    {
+      "name": "나이 기준, 기간",
+      "birth": null,
+      "event": { "anchor": "age", "start_age": 20, "end_age": 24 },
+      "expected": { "age_min": 20, "age_max": 24 }
+    },
+    {
+      "name": "나이 기준, 끝이 시작보다 앞섬",
+      "birth": null,
+      "event": { "anchor": "age", "start_age": 30, "end_age": 20 },
+      "expected": null
+    },
+    {
+      "name": "날짜 기준, 일 정확도",
+      "birth": { "on": "1990-03-15", "precision": "day" },
+      "event": { "anchor": "date", "start_on": "2025-03-15", "start_precision": "day" },
+      "expected": { "age_min": 35, "age_max": 35 }
+    },
+    {
+      "name": "연도만 아는 출생과 사건 (1879년생, 1914년 사건 → 약 35세)",
+      "birth": { "on": "1879-01-01", "precision": "year" },
+      "event": { "anchor": "date", "start_on": "1914-01-01", "start_precision": "year" },
+      "expected": { "age_min": 34, "age_max": 35.99 }
+    },
+    {
+      "name": "월 정확도 사건",
+      "birth": { "on": "1879-03-14", "precision": "day" },
+      "event": { "anchor": "date", "start_on": "1905-06-01", "start_precision": "month" },
+      "expected": { "age_min": 26.21, "age_max": 26.29 }
+    },
+    {
+      "name": "10년 정확도 출생 (1870년대생)",
+      "birth": { "on": "1870-01-01", "precision": "decade" },
+      "event": { "anchor": "date", "start_on": "1914-01-01", "start_precision": "year" },
+      "expected": { "age_min": 34, "age_max": 44.99 }
+    },
+    {
+      "name": "날짜 기준 기간 사건 (1896~1900년)",
+      "birth": { "on": "1879-03-14", "precision": "day" },
+      "event": {
+        "anchor": "date",
+        "start_on": "1896-01-01",
+        "start_precision": "year",
+        "end_on": "1900-01-01",
+        "end_precision": "year"
+      },
+      "expected": { "age_min": 16.8, "age_max": 21.8 }
+    },
+    {
+      "name": "출생 연도와 같은 해 사건은 최소 0",
+      "birth": { "on": "1879-01-01", "precision": "year" },
+      "event": { "anchor": "date", "start_on": "1879-01-01", "start_precision": "year" },
+      "expected": { "age_min": 0, "age_max": 1 }
+    },
+    {
+      "name": "윤일 출생",
+      "birth": { "on": "2000-02-29", "precision": "day" },
+      "event": { "anchor": "date", "start_on": "2024-02-29", "start_precision": "day" },
+      "expected": { "age_min": 24, "age_max": 24 }
+    },
+    {
+      "name": "날짜 기준인데 생년월일 없음",
+      "birth": null,
+      "event": { "anchor": "date", "start_on": "1914-01-01", "start_precision": "year" },
+      "expected": null
+    },
+    {
+      "name": "끝이 시작보다 앞섬",
+      "birth": { "on": "1879-03-14", "precision": "day" },
+      "event": {
+        "anchor": "date",
+        "start_on": "1900-01-01",
+        "start_precision": "year",
+        "end_on": "1896-01-01",
+        "end_precision": "year"
+      },
+      "expected": null
+    },
+    {
+      "name": "출생보다 확실히 앞선 사건",
+      "birth": { "on": "1879-03-14", "precision": "day" },
+      "event": { "anchor": "date", "start_on": "1800-01-01", "start_precision": "year" },
+      "expected": null
+    }
+  ]
+}
