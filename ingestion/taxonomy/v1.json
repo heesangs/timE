@@ -1,0 +1,674 @@
+{
+  "$comment": "분류 어휘 v1 원본. docs/TAXONOMY.md와 같아야 한다 (ingestion/eval/goldset.test.ts가 검사). 상태: 초안, 승인 대기.",
+  "taxonomyVersion": 1,
+  "status": "draft",
+  "eventTypes": [
+    {
+      "slug": "turning_point",
+      "label": "전환점",
+      "definition": "이후의 삶의 방향이 눈에 띄게 바뀐 사건. 자료가 그 변화를 직접 서술해야 한다",
+      "kinds": [
+        "past",
+        "plan"
+      ],
+      "userOnly": false
+    },
+    {
+      "slug": "choice",
+      "label": "중요한 선택",
+      "definition": "둘 이상의 길 가운데 하나를 고른 사건. 선택지와 고른 것이 자료에 있어야 한다",
+      "kinds": [
+        "past",
+        "plan"
+      ],
+      "userOnly": false
+    },
+    {
+      "slug": "loss",
+      "label": "상실",
+      "definition": "사람, 관계, 자리, 재산, 기회를 잃은 사건",
+      "kinds": [
+        "past"
+      ],
+      "userOnly": false
+    },
+    {
+      "slug": "failure",
+      "label": "실패·좌절",
+      "definition": "목표를 이루지 못했거나 시도가 무산된 사건",
+      "kinds": [
+        "past"
+      ],
+      "userOnly": false
+    },
+    {
+      "slug": "achievement",
+      "label": "성취",
+      "definition": "목표를 이루거나 결과물을 완성하거나 인정을 받은 사건",
+      "kinds": [
+        "past",
+        "plan"
+      ],
+      "userOnly": false
+    },
+    {
+      "slug": "challenge",
+      "label": "도전",
+      "definition": "결과가 불확실한 일을 시작하거나 맞선 사건",
+      "kinds": [
+        "past",
+        "plan"
+      ],
+      "userOnly": false
+    },
+    {
+      "slug": "milestone",
+      "label": "이정표",
+      "definition": "대부분의 삶에 있는 경계 사건: 출생, 입학·졸업, 첫 일, 결혼, 이사, 은퇴, 사망",
+      "kinds": [
+        "past",
+        "plan"
+      ],
+      "userOnly": false
+    },
+    {
+      "slug": "period",
+      "label": "기간 경험",
+      "definition": "기간 자체가 경험인 것: 유학, 재직, 군 복무, 해외 체류. 다른 유형이 맞지 않을 때만",
+      "kinds": [
+        "past",
+        "plan"
+      ],
+      "userOnly": false
+    },
+    {
+      "slug": "memory",
+      "label": "사용자 기억",
+      "definition": "사용자 본인 기록 전용 (v1 past). 인물 사건에는 쓰지 않는다",
+      "kinds": [
+        "past"
+      ],
+      "userOnly": true
+    },
+    {
+      "slug": "wish",
+      "label": "사용자 바람",
+      "definition": "사용자 본인 기록 전용 (v1 future). 인물 사건에는 쓰지 않는다",
+      "kinds": [
+        "plan"
+      ],
+      "userOnly": true
+    }
+  ],
+  "eventTypePrecedence": [
+    "turning_point",
+    "choice",
+    "loss",
+    "failure",
+    "achievement",
+    "challenge",
+    "milestone",
+    "period"
+  ],
+  "facets": [
+    {
+      "slug": "value",
+      "label": "가치관",
+      "definition": "무엇을 중히 여기는가"
+    },
+    {
+      "slug": "concern",
+      "label": "고민",
+      "definition": "그 시기에 무엇을 고민했는가"
+    },
+    {
+      "slug": "trait",
+      "label": "성향",
+      "definition": "어떻게 행동하는 사람인가"
+    },
+    {
+      "slug": "theme",
+      "label": "경험 주제",
+      "definition": "어떤 종류의 경험인가"
+    },
+    {
+      "slug": "interest",
+      "label": "관심사",
+      "definition": "무엇에 관심을 두었는가"
+    }
+  ],
+  "terms": [
+    {
+      "facet": "value",
+      "slug": "freedom",
+      "label": "자유",
+      "definition": "스스로 고르고 얽매이지 않는 것을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "independence",
+      "label": "자립",
+      "definition": "남에게 기대지 않고 제 힘으로 서는 것",
+      "parent": "freedom"
+    },
+    {
+      "facet": "value",
+      "slug": "security",
+      "label": "안정",
+      "definition": "예측할 수 있고 흔들리지 않는 삶을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "family",
+      "label": "가족",
+      "definition": "가족과의 유대와 책임을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "relationships",
+      "label": "관계",
+      "definition": "사람들과 함께하고 연결되는 것을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "achievement",
+      "label": "성취",
+      "definition": "목표를 이루고 결과를 내는 것을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "recognition",
+      "label": "인정",
+      "definition": "다른 사람에게 인정받고 평가받는 것을 중히 여김",
+      "parent": "achievement"
+    },
+    {
+      "facet": "value",
+      "slug": "growth",
+      "label": "성장",
+      "definition": "어제보다 나아지는 것을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "learning",
+      "label": "배움",
+      "definition": "새로 알고 익히는 것 자체를 중히 여김",
+      "parent": "growth"
+    },
+    {
+      "facet": "value",
+      "slug": "contribution",
+      "label": "기여",
+      "definition": "다른 사람이나 공동체에 보탬이 되는 것을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "fairness",
+      "label": "공정",
+      "definition": "옳고 공평한 것을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "creativity",
+      "label": "창의",
+      "definition": "새로운 것을 만들고 표현하는 것을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "integrity",
+      "label": "원칙",
+      "definition": "말과 행동을 일치시키고 원칙을 지키는 것을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "balance",
+      "label": "여유·균형",
+      "definition": "일과 쉼, 나와 타인 사이의 균형을 중히 여김",
+      "parent": null
+    },
+    {
+      "facet": "value",
+      "slug": "wellbeing",
+      "label": "돌보는 삶",
+      "definition": "몸과 마음을 돌보는 생활 방식을 중히 여김. 건강 상태 정보가 아니다",
+      "parent": "balance"
+    },
+    {
+      "facet": "concern",
+      "slug": "career-direction",
+      "label": "진로",
+      "definition": "무엇을 하며 살지 정하지 못함",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "career-change",
+      "label": "일을 바꿀지",
+      "definition": "지금 하는 일을 계속할지 바꿀지 망설임",
+      "parent": "career-direction"
+    },
+    {
+      "facet": "concern",
+      "slug": "livelihood",
+      "label": "생계",
+      "definition": "먹고사는 문제, 경제적 어려움",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "relationship-conflict",
+      "label": "관계 갈등",
+      "definition": "가까운 사람과의 다툼이나 멀어짐",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "family-duty",
+      "label": "가족에 대한 책임",
+      "definition": "부양, 돌봄, 가족의 기대",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "self-doubt",
+      "label": "자기 의심",
+      "definition": "내가 해낼 수 있을지, 맞는 길인지 의심함",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "uncertain-future",
+      "label": "불확실한 앞날",
+      "definition": "앞으로 어떻게 될지 알 수 없어 불안함",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "timing",
+      "label": "늦었다는 느낌",
+      "definition": "나이나 시기 때문에 늦었다고 느낌",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "fear-of-failure",
+      "label": "실패에 대한 두려움",
+      "definition": "실패할까 봐 시작하거나 계속하기를 망설임",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "work-life-balance",
+      "label": "일과 삶의 균형",
+      "definition": "일이 삶의 다른 부분을 밀어냄",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "loneliness",
+      "label": "외로움",
+      "definition": "곁에 사람이 없거나 이해받지 못한다고 느낌",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "lack-of-recognition",
+      "label": "인정받지 못함",
+      "definition": "노력이나 결과가 알려지지 않거나 평가받지 못함",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "identity",
+      "label": "나다움",
+      "definition": "내가 누구인지, 무엇을 원하는지 모름",
+      "parent": null
+    },
+    {
+      "facet": "concern",
+      "slug": "leaving-or-staying",
+      "label": "떠날지 머물지",
+      "definition": "사는 곳이나 속한 곳을 떠날지 망설임",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "persistent",
+      "label": "끈기",
+      "definition": "어려워도 오래 붙잡고 계속함",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "curious",
+      "label": "호기심",
+      "definition": "모르는 것을 알고 싶어 하고 찾아 나섬",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "bold",
+      "label": "대담함",
+      "definition": "위험이 있어도 과감하게 나섬",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "cautious",
+      "label": "신중함",
+      "definition": "충분히 따져 본 뒤 움직임",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "independent-minded",
+      "label": "독립적",
+      "definition": "남의 기준보다 자기 판단을 따름",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "collaborative",
+      "label": "협력적",
+      "definition": "다른 사람과 함께 일을 이룸",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "reflective",
+      "label": "성찰적",
+      "definition": "자기 경험을 돌아보고 기록함",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "adaptable",
+      "label": "적응력",
+      "definition": "바뀐 환경에 맞춰 방식을 바꿈",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "ambitious",
+      "label": "야심",
+      "definition": "크고 높은 목표를 세움",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "empathetic",
+      "label": "공감",
+      "definition": "다른 사람의 처지를 헤아림",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "disciplined",
+      "label": "성실",
+      "definition": "정한 일을 꾸준히 규칙적으로 함",
+      "parent": null
+    },
+    {
+      "facet": "trait",
+      "slug": "playful",
+      "label": "유쾌함",
+      "definition": "일과 삶에 놀이와 유머를 들임",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "education",
+      "label": "배움의 시기",
+      "definition": "학교, 수련, 독학 등 배우는 데 집중한 경험",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "first-work",
+      "label": "첫 일",
+      "definition": "처음으로 일을 시작한 경험",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "career-shift",
+      "label": "진로 전환",
+      "definition": "하던 일에서 다른 일로 옮긴 경험",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "founding",
+      "label": "창업·시작",
+      "definition": "단체, 회사, 활동을 새로 세운 경험",
+      "parent": "career-shift"
+    },
+    {
+      "facet": "theme",
+      "slug": "creative-work",
+      "label": "창작",
+      "definition": "작품이나 결과물을 만든 경험",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "migration",
+      "label": "떠남·이주",
+      "definition": "살던 곳을 떠나 다른 곳에 자리 잡은 경험",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "family-life",
+      "label": "가족을 이룸",
+      "definition": "결혼, 동거, 자녀 등 가족을 꾸린 경험",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "parenting",
+      "label": "양육",
+      "definition": "아이를 키운 경험",
+      "parent": "family-life"
+    },
+    {
+      "facet": "theme",
+      "slug": "grief",
+      "label": "상실과 애도",
+      "definition": "가까운 사람이나 소중한 것을 잃고 견딘 경험",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "challenge",
+      "label": "도전",
+      "definition": "결과가 불확실한 일에 뛰어든 경험",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "hardship",
+      "label": "역경",
+      "definition": "가난, 전쟁, 재난 등 바깥의 어려움을 견딘 경험",
+      "parent": "challenge"
+    },
+    {
+      "facet": "theme",
+      "slug": "wandering",
+      "label": "방황·모색",
+      "definition": "방향을 찾지 못하고 이것저것 해 본 시기",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "new-beginning",
+      "label": "새로운 시작",
+      "definition": "설레는 마음으로 새 국면에 들어선 경험",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "rest",
+      "label": "쉼·평온",
+      "definition": "속도를 늦추고 머문 시기",
+      "parent": null
+    },
+    {
+      "facet": "theme",
+      "slug": "recognition",
+      "label": "인정·성공",
+      "definition": "노력이 알려지고 평가받은 경험",
+      "parent": null
+    },
+    {
+      "facet": "interest",
+      "slug": "arts",
+      "label": "예술",
+      "definition": "예술 전반",
+      "parent": null
+    },
+    {
+      "facet": "interest",
+      "slug": "visual-art",
+      "label": "미술",
+      "definition": "그림, 조각, 디자인",
+      "parent": "arts"
+    },
+    {
+      "facet": "interest",
+      "slug": "music",
+      "label": "음악",
+      "definition": "연주, 작곡, 노래",
+      "parent": "arts"
+    },
+    {
+      "facet": "interest",
+      "slug": "literature",
+      "label": "문학·글쓰기",
+      "definition": "시, 소설, 기록, 저널리즘",
+      "parent": "arts"
+    },
+    {
+      "facet": "interest",
+      "slug": "science",
+      "label": "과학",
+      "definition": "자연과학, 수학, 연구",
+      "parent": null
+    },
+    {
+      "facet": "interest",
+      "slug": "technology",
+      "label": "기술",
+      "definition": "발명, 공학, 소프트웨어",
+      "parent": "science"
+    },
+    {
+      "facet": "interest",
+      "slug": "sports",
+      "label": "운동",
+      "definition": "스포츠, 신체 활동",
+      "parent": null
+    },
+    {
+      "facet": "interest",
+      "slug": "business",
+      "label": "사업·경제",
+      "definition": "장사, 경영, 금융",
+      "parent": null
+    },
+    {
+      "facet": "interest",
+      "slug": "teaching",
+      "label": "가르침",
+      "definition": "교육, 지도, 멘토링",
+      "parent": null
+    },
+    {
+      "facet": "interest",
+      "slug": "nature",
+      "label": "자연",
+      "definition": "자연, 환경, 동식물",
+      "parent": null
+    },
+    {
+      "facet": "interest",
+      "slug": "travel",
+      "label": "여행·탐험",
+      "definition": "여행, 탐험, 다른 문화",
+      "parent": null
+    },
+    {
+      "facet": "interest",
+      "slug": "society",
+      "label": "사회",
+      "definition": "공동체, 사회 문제, 공공 활동. 정치 성향은 기록하지 않는다",
+      "parent": null
+    },
+    {
+      "facet": "interest",
+      "slug": "history",
+      "label": "역사",
+      "definition": "역사, 기록, 유산",
+      "parent": null
+    },
+    {
+      "facet": "interest",
+      "slug": "making",
+      "label": "만들기",
+      "definition": "공예, 요리, 손으로 만드는 일",
+      "parent": null
+    }
+  ],
+  "chipLinks": [
+    {
+      "chip": "#치열했던",
+      "kind": "past",
+      "term": "theme:challenge"
+    },
+    {
+      "chip": "#설렜던",
+      "kind": "past",
+      "term": "theme:new-beginning"
+    },
+    {
+      "chip": "#방황하던",
+      "kind": "past",
+      "term": "theme:wandering"
+    },
+    {
+      "chip": "#평온했던",
+      "kind": "past",
+      "term": "theme:rest"
+    },
+    {
+      "chip": "#여유로운",
+      "kind": "plan",
+      "term": "value:balance"
+    },
+    {
+      "chip": "#건강한",
+      "kind": "plan",
+      "term": "value:wellbeing"
+    },
+    {
+      "chip": "#새로운도전",
+      "kind": "plan",
+      "term": "theme:challenge"
+    },
+    {
+      "chip": "#함께하는",
+      "kind": "plan",
+      "term": "value:relationships"
+    }
+  ]
+}
