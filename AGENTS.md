@@ -29,7 +29,7 @@ npm run build    # tsc -b && vite build
 7. **파일을 대량으로 삭제하거나 프레임워크를 전환하지 않는다.**
 8. **`main` 또는 기본 브랜치에 직접 커밋·푸시하지 않는다.** PR을 병합하지 않는다.
 9. **테스트를 지우거나 `skip`해서 통과시키지 않는다.**
-10. RLS 정책을 끄거나 넓히지 않는다 (`using (true)` 금지).
+10. RLS 정책을 끄거나 넓히지 않는다 (`using (true)` 금지). 기본 권한 회수(`alter default privileges ... revoke`)를 되돌리지 않고, `anon`·`authenticated`에게 테이블 전체 권한, DELETE 권한, 특권 열(`kind`, `owner_profile_id`, `author_profile_id`, `draft_status`, `published_version_id`, `age_min`/`age_max`, `deleted_at`) 쓰기 권한, 다른 사람 행의 직접 SELECT를 주지 않는다 (`docs/DATABASE.md` 7절, ADR-010·014).
 
 ## 2. 아키텍처 규칙
 
@@ -72,8 +72,9 @@ npm run build    # tsc -b && vite build
 테스트 작성 기준:
 - 도메인 계산(`lib/`, `domain/`)과 reducer를 고치면 **반드시** 테스트를 추가하거나 고친다.
 - 저장 형식이나 마이그레이션을 고치면 이전 형식 샘플로 변환 테스트를 쓴다.
-- RLS 정책이나 트리거를 고치면 `docs/DATABASE.md` 7.2절의 정책 테스트를 모두 통과시킨다: 다른 사용자의 비공개 데이터 접근 불가, public Person의 shared 사건이 공유받지 않은 사람에게 비노출, 검토 전(`ai_extracted`, `in_review`) 인물 데이터 비노출, insert로 검토 우회 불가, 보호 열(`role`, `kind`, `owner_profile_id`, `review_status`, `author_profile_id`, `age_min`/`age_max`) 변경 불가, `claims`·`event_embeddings`·`age_bucket_summary` 직접 읽기 불가.
-- materialized view와 일반 뷰에는 RLS가 적용되지 않는다. 새로 만들 때는 정의 자체를 공개·검증 데이터로 한정하거나, API에 노출하지 않는 스키마에 둔다.
+- GRANT, RLS 정책, 함수, 트리거를 고치면 `docs/DATABASE.md` 7.6절의 정책 테스트를 모두 통과시킨다. 핵심: 남의 행 직접 SELECT 불가(공개 행 포함), 서비스 역할(editor·reviewer·admin)도 다른 사용자의 self 데이터 접근 불가, 가입 시 역할 지정 불가·자기 역할 승격 불가, 특권 열 변경 불가, 직접 DELETE 불가, 공개 함수는 공개 조건 6개 중 하나라도 어긋나면 결과 없음, 수정 중에도 이전 공개 버전 유지, 철회·삭제·정정 요청 즉시 검색·추천·집계에서 제외, 공개 self 시계는 정수 나이만(출생 연도는 사용자가 켰을 때만).
+- 다른 사람의 데이터를 읽는 새 경로는 반환 열이 고정된 `security definer` 함수로만 만든다. 함수는 `set search_path = ''`로 고정하고 이름에 스키마를 붙이며, `EXECUTE`는 필요한 DB 역할에만 준다. 특권 함수는 안에서 `private.has_role(auth.uid(), ...)`로 서비스 역할을 확인하고 감사 로그를 남긴다.
+- 뷰와 materialized view에는 RLS가 적용되지 않는다. 공개 경로로 쓰지 않는다. 미리 만든 집계·캐시는 공개 상태가 바뀌면 즉시 무효로 하고, 무효인 결과를 반환하지 않는다.
 - 나이 계산(`computeAgeRange`)을 고치면 DB 함수와 `src/domain/time/`이 같은 테스트 사례를 통과해야 한다.
 - 버그를 고치면 그 버그를 재현하는 테스트를 먼저 쓴다.
 - 실패한 테스트는 숨기지 말고 출력과 함께 보고한다.
@@ -125,7 +126,7 @@ npm run build    # tsc -b && vite build
 
 인물 데이터는 서비스의 지식 자산이다. 설계: `docs/ARCHITECTURE.md` 3.9·3.10절, `docs/DATABASE.md` 4절.
 
-- **AI 추출 결과는 `review_status='ai_extracted'`로만 쓴다.** `verified`로 바꾸는 것은 사람(편집자)만 한다. 에이전트는 검토 상태를 올리지 않는다.
+- **AI 추출 결과는 작업본(`draft_status='ai_extracted'`)으로만 쓴다.** 승인해 공개 버전을 만드는 것은 사람(reviewer)이 승인 함수로만 한다. 에이전트는 검토 상태를 올리거나 `published_version_id`를 건드리지 않는다.
 - **근거 없는 사실을 만들지 않는다.** 모든 사실은 `claims`에 출처 문서·위치·짧은 인용과 함께 남긴다. 에이전트가 직접 인물 정보를 "알고 있는 대로" 입력하지 않는다.
 - **원문을 저장하지 않는다.** `retention='licensed_full'`로 확인된 자료가 아니면 원문 전체를 DB·저장소·로그·테스트 픽스처에 넣지 않는다. 인용은 300자 이하.
 - **민감 정보를 추출하지 않는다:** 건강, 종교, 정치 성향, 성적 지향, 범죄 이력.

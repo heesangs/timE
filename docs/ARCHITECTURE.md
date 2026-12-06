@@ -236,11 +236,11 @@ export interface PeopleRepository {
   findEventsAtAge(age: number, filter?: SameAgeFilter): Promise<SameAgeResult[]>  // 같은 나이 탐색
   getPerson(slug: string): Promise<PublicPerson | null>
   listPersonEvents(personId: string, range?: AgeRange): Promise<LifeEvent[]>       // 비교·타임라인
-  getSources(eventId: string): Promise<EventSource[]>                              // public_event_sources
+  getSources(eventId: string): Promise<EventSource[]>                              // event_sources()
 }
 ```
 
-- `LifeRepository`(내 기록)와 `PeopleRepository`(공개 인물)를 나눈다. 앱이 아직 로컬 저장 모드여도 같은 나이 탐색은 `PeopleRepository`로 Supabase의 공개·검증 데이터를 읽는다(anon 키, RLS 적용).
+- `LifeRepository`(내 기록)와 `PeopleRepository`(공개 인물)를 나눈다. 앱이 아직 로컬 저장 모드여도 같은 나이 탐색은 `PeopleRepository`로 Supabase의 공개 데이터를 읽는다(anon 키). `PeopleRepository`는 테이블을 직접 읽지 않고 **반환 열이 고정된 공개 함수**(`same_age_events`, `public_person`, `person_timeline`, `event_sources`)만 호출한다. 클라이언트에는 다른 사람 행의 테이블 SELECT 권한이 없다 (`docs/DATABASE.md` 7절).
 - 비로그인 사용자는 `LocalLifeRepository`(localStorage), 로그인 사용자는 `SupabaseLifeRepository`를 쓴다. UI는 어느 쪽인지 모른다.
 - 처음 로그인하면 로컬 데이터를 서버로 한 번 옮기는 `importFromLocal`을 실행한다 (`docs/DATABASE.md` 9절).
 - 비동기 인터페이스로 바꾸는 시점은 Phase 2다. 그 전까지 로컬 구현은 동기 함수를 `Promise`로 감싸기만 한다.
@@ -250,10 +250,12 @@ export interface PeopleRepository {
 
 | 작업 | 위치 | 이유 |
 | --- | --- | --- |
-| 내 기록 CRUD, 공개 인물 조회 | 클라이언트 → Supabase (RLS) | 정책으로 보호되고, 별도 서버가 필요 없다 |
+| 내 기록 읽기·쓰기 | 클라이언트 → Supabase 테이블 (RLS: 본인 행만, 열 단위 GRANT) | 별도 서버가 필요 없다. 삭제·복구는 함수로만 |
+| 다른 사람의 공개 데이터 조회 | 클라이언트 → 공개 함수 (`security definer`, 반환 열 고정) | 테이블 직접 조회를 열면 열 단위로 숨길 수 없어 개인정보가 샌다 |
+| 승인·역할 부여·정정 처리 | 역할을 함수 안에서 확인하는 특권 함수 | 서비스 역할(`profile_roles`)과 DB 역할은 다르므로 함수가 직접 확인한다 |
 | 시계·나이·각도 계산 | 클라이언트 `domain/time` | 파생 데이터라 저장하지 않는다 |
 | 공유 링크 발급·조회 | Edge Function | 토큰 생성과 범위 확인에 특권이 필요하다 |
-| 같은 나이 탐색 | 클라이언트 → Supabase (RLS, 공개·검증 데이터) 또는 SQL 함수 | 공개 데이터라 비로그인으로도 동작한다. 집계는 materialized view |
+| 같은 나이 탐색 | 클라이언트 → 공개 함수 `same_age_events`, `same_age_counts` | 공개 데이터라 비로그인으로도 동작한다. 개수는 초기에 실시간 집계 |
 | 맞춤 추천, 비슷한 고민 검색 | Edge Function (+ SQL 함수, pgvector) | 사용자 임베딩을 읽어야 하므로 서버에서만 계산하고, 결과와 근거만 돌려준다 |
 | 인물 자료 수집·AI 구조화 | `ingestion/` 배치 워커 | 실행 시간이 길고 외부 AI API 키가 필요하다. 결과는 검토 대기 상태로만 쓴다 |
 | 인물 데이터 검토·공개 | 편집자 도구 (Edge Function 또는 관리 화면) | 일반 사용자에게 쓰기 권한을 주지 않는다 |
@@ -276,16 +278,16 @@ export interface PeopleRepository {
 
 ```
 ① 수집              ② AI 구조화                 ③ 검토              ④ 인생 DB (공개)
-source_documents ─▶ extraction_runs ─▶ claims ─▶ 편집자 검토 ─▶ people / life_events
-(전기·인터뷰·       (모델·프롬프트 버전)  (ai_extracted)   (in_review →       event_choices / *_terms
- 공식 프로필·                                            verified)          event_embeddings
+source_documents ─▶ extraction_runs ─▶ 작업본 + claims ─▶ reviewer 승인 ─▶ 공개 버전 (*_versions)
+(전기·인터뷰·       (모델·프롬프트 버전)  (draft_status=       (review_approve)   published_version_id
+ 공식 프로필·                             ai_extracted)                           event_embeddings (버전 단위)
  역사 자료·
  크리에이터 콘텐츠)
 ```
 
 - **앱과 분리한다.** `ingestion/`은 앱 번들에 포함되지 않는 배치 작업이다. Edge Function은 실행 시간 제한이 있으므로 큐(pgmq) + `pg_cron` 트리거 + 별도 워커(또는 편집자가 실행하는 스크립트)로 돌린다. 백엔드 중 **가장 먼저 독립 서비스로 떼어낼 후보**다.
-- **AI 결과는 검토 대기 상태로만 쓴다.** 추출기는 `review_status='ai_extracted'`로만 쓰고, 공개 화면과 추천은 `verified`만 쓴다. 검토 대기열은 `review_status`로 관리한다 (`docs/DATABASE.md` 4.5절).
-- **검토는 production DB 안에서 한다.** 워커는 전용 DB 역할(`ingestion_writer`)로 production에 쓰고, RLS가 검토 전 데이터를 숨긴다. staging은 파이프라인·프롬프트 시험과 품질 측정 용도이며, staging 데이터를 production으로 옮기지 않는다.
+- **AI 결과는 작업본으로만 쓴다.** 워커가 넣은 행은 `draft_status='ai_extracted'`, `published_version_id=null`로 시작하고, 워커는 승인 함수를 실행할 수 없다. 공개 화면·검색·추천은 reviewer가 승인한 **공개 버전**만 쓴다 (`docs/DATABASE.md` 4.5절).
+- **검토는 production DB 안에서 한다.** 워커는 전용 DB 역할(`ingestion_writer`)로 production의 정해진 열에만 insert하고, 공개 함수는 공개 버전만 읽으므로 검토 전 데이터는 밖으로 나가지 않는다. staging은 파이프라인·프롬프트 시험과 품질 측정 용도이며, staging 데이터를 production으로 옮기지 않는다.
 - **주장 단위로 근거를 남긴다.** 날짜, 나이, 사건 유형, 선택지, 가치관 연결마다 출처 위치와 짧은 인용을 남긴다. 근거 없는 추론("아마 이런 가치관이었을 것")은 추출하지 않는다.
 - **추출 항목:** 생애 사건(시점·기간), 사건 유형(이정표·선택·도전·실패·전환점·성취·상실), 선택(선택지·고른 것·이유·결과), 가치관·고민·성향·주제(통제 어휘), 나이 정보.
 - **저작권:** 원문은 기본적으로 저장하지 않는다. 처리하는 동안만 메모리에 두고, 위치 정보·짧은 인용·임베딩만 남긴다.
@@ -297,7 +299,7 @@ source_documents ─▶ extraction_runs ─▶ claims ─▶ 편집자 검토 �
 
 | 기능 | 입력 | 처리 | 출력 |
 | --- | --- | --- | --- |
-| 같은 나이 탐색 | 바늘 나이(멈춘 시점), 필터(사건 유형·분류어) | 나이 범위 겹침 조회 (`docs/DATABASE.md` 3.3절) | 인물별 사건, "약 35세" 같은 불확실성 표시, 출처 |
+| 같은 나이 탐색 | 바늘 나이(멈춘 시점), 필터(사건 유형·분류어) | 공개 함수가 공개 버전의 나이 범위 겹침 조회 (`docs/DATABASE.md` 3.4절) | 인물별 사건, "약 35세" 같은 불확실성 표시, 출처 |
 | 인생 비교 | 인물 2명 이상(나 포함 가능) | `domain/time/alignByAge`로 절대 나이 축에 정렬 | 나란히 놓인 타임라인 |
 | 같은 나이의 비슷한 고민 | 사용자 신호(고민, 해당 나이) | 나이 범위 필터 → 분류어 일치 → 임베딩 유사도 | 인물 사건 목록 + 근거 |
 | 전환점의 선택 | 사용자가 고민 중인 선택 | `event_type in (choice, turning_point)` + 유사도 | 다른 사람들이 고른 것과 이유 |
@@ -305,6 +307,7 @@ source_documents ─▶ extraction_runs ─▶ claims ─▶ 편집자 검토 �
 | 닮은 인생 / 새로운 가능성 | 사용자 신호 전체 | 인물 단위 유사도, 그리고 의도적으로 **다른** 경로를 고른 인물 | 인물 추천 + 닮은 점·다른 점 근거 |
 
 - **추천은 서버에서만 계산한다.** 클라이언트는 결과와 근거만 받는다. 사용자 임베딩은 클라이언트로 내려가지 않는다.
+- **공개 철회가 바로 반영되어야 한다.** 추천 캐시는 사건·인물 ID 목록으로 저장하고, **반환 직전에 공개 조건 6개로 다시 거른다.** 나이별 개수는 초기에 실시간으로 집계하고, 미리 만든 집계를 쓰게 되면 공개 상태가 바뀌는 즉시 그 집계 버전을 무효로 하고 다시 만들 때까지 실시간 집계로 응답한다 (`docs/DATABASE.md` 3.5·4.8절).
 - **모든 추천에는 근거가 붙는다.** 출처가 있는 사건과 공통 분류어를 보여준다. 근거를 보여줄 수 없는 추천은 내보내지 않는다.
 - **평가하거나 유도하지 않는다.** "이 사람처럼 하세요" 같은 문구를 쓰지 않고, 다른 사람의 인생을 나란히 보여주기만 한다 (PRD 원칙: "감정이 긍정으로 바뀌는 것이 목표가 아니다").
 - **화면 연결:** 바늘이 멈추면(현재의 dwell 시점) 같은 나이 결과를 불러온다. 시계 화면에 결과 패널을 붙이는 것은 UX 변경이므로 디자인 승인을 받은 뒤 진행한다.
@@ -328,8 +331,8 @@ source_documents ─▶ extraction_runs ─▶ claims ─▶ 편집자 검토 �
 | 대상 | 신호 | 대응 |
 | --- | --- | --- |
 | 타임라인 다수 기록 | 기록 1,000개 이상, 스크롤 끊김 | 가상 스크롤, 연도·나이 단위로 묶기, 커서 기반 페이지네이션 (`events_person_age` 인덱스) |
-| 같은 나이 탐색 | 인물 수천 명, 나이당 사건 수백 개 | 바늘이 멈췄을 때만 조회, 1세 구간 단위 캐시, 정수 나이별 요약 materialized view(`age_bucket_summary`), 나이 범위 GiST 인덱스 |
-| 의미 검색·추천 | 임베딩 수십만 개 | 구조 필터로 먼저 후보를 좁히고 HNSW 인덱스, 추천 결과는 사용자별로 하루 캐시 |
+| 같은 나이 탐색 | 인물 수천 명, 나이당 사건 수백 개 | 바늘이 멈췄을 때만 조회, 공개 버전의 나이 범위 GiST 인덱스. 실시간 개수 집계가 느려지면 집계 버전 방식(무효 즉시 표시, 무효인 집계는 반환하지 않음) |
+| 의미 검색·추천 | 임베딩 수십만 개 | 구조 필터로 먼저 후보를 좁히고 HNSW 인덱스, 추천은 ID 목록으로 캐시하고 반환 직전 공개 조건으로 재확인 |
 | 두 명 이상 비교 | 인물당 이벤트 수백 개 | 서버에서 연령 구간별로 집계한 뷰를 받고, 클라이언트는 요약만 그린다 |
 | 시계 점 겹침 | 같은 각도에 점이 많음 | `layoutDots`를 정렬 + 슬라이딩 윈도우(O(n log n))로 바꾸고, 점을 묶어 개수 배지로 표시 |
 | 인물 목록 조회 | 인물 수천 명 | 서버 페이지네이션, 검색은 `pg_trgm`, 목록에는 필요한 열만 select |
