@@ -289,8 +289,9 @@ export interface PeopleRepository {
 ### 3.7 입력 검증
 
 - **[사실]** 지금은 `src/data/local/storage.ts`의 수작업 타입 가드로 검증한다.
-- **제안:** Phase 2에서 `zod`를 도입해 `src/data/schemas/`에 스키마를 두고, 타입을 `z.infer`로 만든다. 같은 스키마를 localStorage 파싱, 폼 검증, Supabase 응답 검증, Edge Function 입력 검증에 쓴다.
-  - 비용: 런타임 의존성 1개 추가, 번들 크기 증가(도입 전에 zod v4 / `zod/mini` / valibot을 이 프로젝트에서 실측해 비교한다). "React 외 런타임 의존성 없음" 원칙(PRD 9절)을 바꾸므로 승인이 필요하다 (`docs/DECISIONS.md` ADR-007).
+- **결정 (Phase 2):** valibot을 도입해 `src/data/schemas/`에 스키마를 둔다 (실측 결과와 이유는 `docs/DECISIONS.md` ADR-007). 같은 스키마를 localStorage 파싱, 폼 검증, Supabase 응답 검증, Edge Function 입력 검증에 쓴다.
+  - 도메인 타입은 `src/domain/types.ts`에 두고, 스키마 출력 타입이 같은지 타입 검사로 고정한다 (`domain/`은 `data/`를 import하지 않는다).
+  - 비용: 런타임 의존성 1개 추가(gzip 약 2.7KB). "React 외 런타임 의존성 없음" 원칙(PRD 9절)을 바꾼다.
   - 대안: 지금처럼 수작업 가드를 유지한다. 엔티티가 3개 이하일 때는 이쪽이 낫다.
 - DB에도 같은 규칙을 제약조건(`check`, `not null`, 길이)으로 한 번 더 건다. 클라이언트 검증만 믿지 않는다.
 
