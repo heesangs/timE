@@ -10,6 +10,7 @@ import { useBackgroundTone } from '../features/life-clock/model/useBackgroundTon
 import { useEntrySweep } from '../features/life-clock/model/useEntrySweep'
 import { useKeyStep } from '../features/life-clock/model/useKeyStep'
 import { useDotTooltip } from '../features/life-clock/model/useDotTooltip'
+import { useFirstReaction } from '../features/reflection/model/useFirstReaction'
 import { clearAppData, createAppData, saveAppData } from '../data/local/storage'
 import { motionMs } from '../shared/lib/motion'
 import { reset as resetCopy } from '../shared/copy/copy'
@@ -30,7 +31,6 @@ import { DotFlight, type Point } from '../features/traces/ui/DotFlight'
 import styles from './App.module.css'
 
 const DWELL_MS = 500 // 손 뗀 뒤 질문 카드까지
-const FIRST_REACTION_DELAY_MS = 2000 // 바늘이 멈춘 뒤 첫 반응 질문까지
 const SUBMITTED_LINGER_MS = 1000 // "남겼어요" 표시 시간
 const REFLECTION_LINGER_MS = 4000 // 비교 문구 표시 후 NOW로
 
@@ -105,23 +105,12 @@ export default function App() {
   useDotTooltip(ui.handAngle, isScrubbing, isExploring, dots, flyingId, dispatch)
 
   // ---- 첫 반응 질문 (첫 방문, NOW에서 바늘이 멈춘 뒤 2초) -----------------
-  const [firstReactionOpen, setFirstReactionOpen] = useState(false)
-  const firstReactionPending = ui.phase === 'NOW' && data !== null && data.firstReactionAskedAt === null
-  const firstReactionDelay = motionMs(ui.handTransitionMs) + FIRST_REACTION_DELAY_MS
-  useEffect(() => {
-    if (!firstReactionPending) return
-    const id = window.setTimeout(() => {
-      setFirstReactionOpen(true)
-      update((d) => ({ ...d, firstReactionAskedAt: new Date().toISOString() }))
-    }, firstReactionDelay)
-    return () => window.clearTimeout(id)
-  }, [firstReactionPending, firstReactionDelay, update])
-  // 바늘을 잡으면(NOW를 벗어나면) 선택하지 않아도 사라진다.
-  const showFirstReaction = firstReactionOpen && ui.phase === 'NOW'
-  const onSelectFirstReaction = (r: Reaction) => {
-    update((d) => ({ ...d, firstReaction: r }))
-    setFirstReactionOpen(false)
-  }
+  const { showFirstReaction, onSelectFirstReaction } = useFirstReaction(
+    ui.phase === 'NOW',
+    data,
+    ui.handTransitionMs,
+    update,
+  )
 
   // ---- 질문 카드 (PAST/FUTURE에서 0.5초 머문 뒤) --------------------------
   const questionReady = useDwell(isExploring, DWELL_MS)
