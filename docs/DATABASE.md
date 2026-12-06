@@ -1,8 +1,25 @@
 # DATABASE — 데이터 모델과 접근 권한
 
-> 상태: **초안 (검토 대기)** · 작성일 2026-12-06
-> 아직 DB는 없다. 이 문서는 Phase 2(로컬 스키마 v2)와 Phase 3(Supabase)의 설계 기준이다.
+> 상태: **초안 (검토 대기)** · 작성일 2026-12-06 · 개정 2026-12-06 (같은 나이 탐색과 AI 데이터 구조 반영)
+> 아직 DB는 없다. 이 문서는 Phase 2(로컬 스키마 v2)와 Phase 3 이후(Supabase)의 설계 기준이다.
 > 이 문서의 SQL은 설계 예시다. 실제 변경은 `supabase/migrations/`의 마이그레이션으로만 하고, 사람이 승인해야 한다 (`AGENTS.md` 5절).
+
+---
+
+## 0. 이 데이터베이스가 답해야 하는 질문
+
+서비스의 중심은 **"같은 나이"**다. 사용자가 시계 바늘을 35세에 두면 아래 질문에 답할 수 있어야 한다.
+
+| 질문 | 필요한 것 |
+| --- | --- |
+| 다른 사람들은 35세에 무엇을 겪었나? | 모든 사건의 **나이 범위**를 같은 형식으로 저장하고, 범위로 빠르게 검색 |
+| 35세에 진행 중이던 일은? | 점이 아니라 **기간**인 사건 |
+| 나와 같은 나이에 비슷한 고민을 한 사람은? | 사건에 붙은 **고민·가치관 분류** + 의미 검색(임베딩) |
+| 인생의 전환점에서 다른 사람은 무엇을 골랐나? | **선택**(고려한 선택지, 고른 것, 이유) |
+| 내 미래 계획과 비슷한 경험을 한 사람은? | 사용자의 **계획**(plan)과 인물의 실제 사건 비교 |
+| 이 내용은 믿을 수 있나? | 사실마다 **출처·근거·검토 상태** |
+
+위인 데이터는 보여주기 위한 콘텐츠가 아니라, AI가 사용자의 인생을 이해하고 새로운 관점을 제시하기 위한 **지식 자산**이다. 그래서 "무엇을 보여주나"보다 **"출처가 있는 구조화된 사실"**을 저장하는 데 초점을 둔다.
 
 ---
 
@@ -22,10 +39,9 @@ AppData {
 }
 ```
 
-한계:
-- 사건이 **나이(age)로만** 표현된다. 날짜, 날짜 정확도, 발생일과 작성일의 구분이 없다.
+- 기록(Trace)은 **나이에 고정**된다. 생년월일을 바꿔도 점은 같은 나이에 남는다 (`src/lib/copy.ts` `birthDateHint`: "남긴 기록은 그대로 있어요"). v2도 이 동작을 지킨다.
 - 계정과 인생의 주인공이 구분되지 않는다 (한 브라우저 = 한 사람).
-- version이 다르면 데이터를 버린다 (마이그레이션 없음).
+- version이 다르면 데이터를 버린다 (마이그레이션 없음 → ROADMAP 1-10에서 먼저 고친다).
 
 ---
 
@@ -34,51 +50,189 @@ AppData {
 | 개념 | 설명 |
 | --- | --- |
 | **Profile (계정)** | 로그인한 사람. Supabase `auth.users`와 1:1 |
-| **Person (인생의 주인공)** | 인생 시계와 타임라인의 대상. 나 자신, 위인, 크리에이터 모두 Person이다 |
-| **Life Event (사건)** | Person의 인생 위에 놓이는 한 점. 지난 일(past) 또는 바라는 일·계획(plan) |
-| **Reflection (관점 응답)** | 탐색 전후 느낌. 사건이 아니라 "서비스를 쓴 경험"이라 따로 둔다 |
+| **Person (인생의 주인공)** | 시계와 타임라인의 대상. 나 자신(self), 위인(public_figure), 크리에이터(creator) 모두 Person이다 |
+| **Life Event (사건)** | Person의 인생 위의 점 또는 기간. 지난 일(past) 또는 계획·바람(plan) |
+| **Choice (선택)** | 사건 중 "고른 것"이 있는 경우의 세부: 선택지, 고른 것, 이유, 결과 |
+| **Term (분류어)** | 가치관·고민·성향·주제를 표현하는 통제된 어휘 |
+| **Source / Claim (출처 / 주장)** | 원천 자료와, 그 자료에서 뽑은 사실 하나하나. 검토 상태를 가진다 |
+| **Reflection (관점 응답)** | 탐색 전후 느낌. 사건이 아니라 서비스 사용 경험이라 따로 둔다 |
 
-**계정과 주인공을 분리하는 이유:** 한 계정이 자기 인생(self)을 갖고, 편집자 계정은 위인 여러 명을 관리하며, 크리에이터는 나중에 자기 Person을 "인증 소유"할 수 있다. 같은 시계·타임라인·비교 코드로 모두를 다룬다.
+**계정과 주인공을 분리하는 이유:** 한 계정이 자기 인생(self)을 갖고, 편집자 계정은 위인 여러 명을 관리하며, 크리에이터는 나중에 자기 Person을 본인 인증 후 직접 관리(claim)할 수 있다. 같은 시계·타임라인·비교 코드로 모두를 다룬다.
 
 ---
 
-## 3. ERD
+## 3. 나이 축 (가장 중요한 설계)
+
+### 3.1 사건의 시간을 두 가지 기준으로 기록한다 (`anchor`)
+
+| anchor | 쓰는 곳 | 원본 열 | 의미 |
+| --- | --- | --- | --- |
+| `age` | 사용자 기록, 미래 계획 | `start_age`, `end_age` | "35세의 나"처럼 나이 자체가 의미다. 생년월일을 바꿔도 나이가 유지된다 (v1 동작 보존) |
+| `date` | 위인·크리에이터의 사건 | `start_on`, `start_precision`, `end_on`, `end_precision` | 실제로 일어난 날이 사실이고, 나이는 생년월일에서 계산한다 |
+
+- 날짜 정확도 `precision`: `day | month | year | decade`. 모르는 부분은 내려서 저장한다 (연도만 알면 `YYYY-01-01` + `year`). Postgres `date`는 기원전 4713년까지 표현하므로 고대 인물도 다룰 수 있다.
+- `end_*`가 있으면 **기간 사건**이다 (유학, 투병, 재직). 없으면 한 시점이다.
+
+### 3.2 모든 사건에 나이 범위를 저장한다 (`age_min`, `age_max`)
+
+같은 나이 탐색은 "이 사건이 몇 세에 일어났나"를 **모든 사람에 대해 같은 형식으로** 빠르게 찾아야 한다. 그래서 원본과 별도로 **나이 범위를 계산해 저장**한다. "파생 데이터는 저장하지 않는다"는 원칙의 명시적 예외다 (ADR-005).
+
+- `anchor='age'`: `age_min = start_age`, `age_max = coalesce(end_age, start_age)`
+- `anchor='date'`: 생년월일과 사건 날짜를 각각 정확도만큼의 구간으로 보고 계산한다.
+  - 출생 구간 `[b_lo, b_hi]`, 사건 구간 `[e_lo, e_hi]` (예: 연도 정확도 → 1월 1일 ~ 12월 31일)
+  - `age_min = years(e_lo − b_hi)`, `age_max = years(e_hi_or_end − b_lo)`
+  - 예: 1879년생(연도만), 1914년 사건(연도만) → 약 34.0 ~ 36.0세 → 화면에는 "약 35세"
+- 계산 함수 `public.compute_age_range(...)`를 DB와 `src/domain/time/`에 **같은 규칙으로** 두고, 같은 테스트 사례로 검증한다.
+- 사건을 넣거나 고칠 때 트리거가 계산한다. Person의 생년월일·정확도가 바뀌면 그 사람의 `anchor='date'` 사건을 다시 계산한다 (`anchor='age'` 사건은 바뀌지 않는다).
+
+### 3.3 같은 나이 조회
+
+```sql
+-- 바늘이 35세에 멈췄을 때: 공개·검증된 인물의 34.5~35.5세 사건
+select e.id, e.person_id, e.title, e.event_type, e.age_min, e.age_max,
+       -- 범위가 좁을수록(확실할수록) 위로
+       upper(r * q) - lower(r * q) as overlap,
+       e.age_max - e.age_min      as uncertainty
+from public.life_events e
+join public.people p on p.id = e.person_id
+cross join lateral (select numrange(e.age_min, e.age_max, '[]') as r,
+                           numrange(34.5, 35.5, '[)')          as q) x
+where p.kind <> 'self' and p.visibility = 'public' and e.review_status = 'verified'
+  and e.deleted_at is null
+  and numrange(e.age_min, e.age_max, '[]') && numrange(34.5, 35.5, '[)')
+order by uncertainty asc, overlap desc
+limit 50;
+
+create index events_age_range on public.life_events
+  using gist (numrange(age_min, age_max, '[]')) where deleted_at is null;
+```
+
+- **비교 축은 절대 나이다** (35세 대 35세). 기준 수명(80/100)이 다르면 시계의 같은 각도라도 나이가 다르므로 각도로 비교하지 않는다 (ADR-013). 시대 차이를 보정한 "상대 생애 단계" 비교는 후속 선택지다.
+- **사망한 인물:** `people.death_on`이 있으면 사망 나이 범위를 계산해 두고, 그 이후 나이에서는 "이미 생을 마친 나이"로 표시한다. 살아 있는 인물은 현재 나이 이후의 사건이 없다.
+- **탐색 중 조회 시점:** 바늘을 돌리는 동안에는 조회하지 않는다. 멈췄을 때(현재의 dwell 시점) 1세 구간으로 조회한다. 정수 나이별 요약(나이 × 사건 유형 × 분류어 개수)은 materialized view `age_bucket_summary`로 미리 만들어 둔다.
+
+### 3.4 원본 데이터와 파생 데이터
+
+| 원본 (사람·AI가 입력) | 저장된 파생 (트리거가 유지) | 계산만 (저장 안 함) |
+| --- | --- | --- |
+| `people.birth_on/precision`, `death_on/precision` | `people.death_age_min/max` | 현재 나이, 남은 시간 |
+| `life_events.anchor`, `start_age/end_age` 또는 `start_on/end_on/precision` | `life_events.age_min/age_max` | 시계 각도, 점 배치·겹침 |
+| `claims`, `event_terms`, `event_choices` | 임베딩, `age_bucket_summary` | 추천 점수, 유사도 |
+| `profiles.life_span_pref` | — | 각도·분 변환 |
+
+---
+
+## 4. AI 데이터 구조화를 위한 모델
+
+자료 수집 → AI 구조화 → 인생 DB → AI 검색·비교 → 맞춤 추천의 흐름에서, DB가 담아야 하는 것을 정리한다. 파이프라인 구조는 `docs/ARCHITECTURE.md` 3.9절.
+
+### 4.1 사건 유형 (`life_events.event_type`)
+
+`milestone`(출생·졸업·결혼 등 이정표) · `choice`(중요한 선택) · `challenge`(도전) · `failure`(실패·좌절) · `turning_point`(전환점) · `achievement`(성취) · `loss`(상실) · `period`(기간 경험) · `memory`(사용자 기억, v1 past) · `wish`(사용자 바람, v1 future)
+
+고정 어휘이고 `taxonomy_version`으로 버전을 관리한다. 값을 추가할 수는 있지만, 지우려면 이관이 필요하다.
+
+### 4.2 선택 (`event_choices`)
+
+| 열 | 설명 |
+| --- | --- |
+| `event_id` | 대상 사건 (event_type = choice 또는 turning_point) |
+| `options` | `jsonb` 배열: `[{label, chosen: bool}]` |
+| `rationale` | 그렇게 고른 이유 (근거 claim 필요) |
+| `outcome` | 알려진 결과 (선택) |
+
+### 4.3 가치관·고민·성향·주제 (`taxonomy_terms`)
+
+- `facet`: `value`(가치관) · `concern`(고민) · `trait`(성향) · `theme`(경험 주제) · `interest`(관심사)
+- 계층 구조(`parent_id`)와 버전을 가진 **통제 어휘**다. 자유 태그는 AI 매칭을 흩뜨리므로 쓰지 않는다. 새 어휘는 편집자가 승인해서 추가한다.
+- 연결: `event_terms(event_id, term_id, weight, claim_id)`, `person_terms(person_id, term_id, weight, claim_id)`. 인물의 가치관은 반드시 근거 사건이나 근거 claim에 연결한다.
+
+### 4.4 출처와 주장 (`source_documents`, `claims`)
+
+- `source_documents`: 원천 자료 하나 (전기, 인터뷰, 공식 프로필, 역사 자료, 크리에이터 콘텐츠).
+  - 열: `source_type`, `title`, `url`, `author`, `published_on`, `license`, `retention`(`reference_only` | `excerpt` | `licensed_full`), `fetched_at`
+  - **저작권 원칙:** 기본값은 `reference_only`다. 원문 전체는 라이선스가 확인된 경우(`licensed_full`)만 저장한다. 보통은 위치 정보와 짧은 인용(300자 이하), 임베딩만 남긴다.
+- `claims`: 자료에서 뽑은 **사실 하나**.
+  - 열: `subject_type`(person/event/choice/term_link), `subject_id`, `field`, `value jsonb`, `source_document_id`, `locator`(쪽·타임코드·문단), `excerpt`, `extracted_by`(`ai` | `human`), `extraction_run_id`, `confidence`, `review_status`, `reviewed_by`, `reviewed_at`
+  - 사건 하나의 날짜, 나이, 유형, 선택지, 가치관 연결은 각각 다른 claim이 근거가 될 수 있다. 서로 다른 자료가 다른 말을 하면 claim이 여러 개 생기고, 편집자가 하나를 채택한다(`review_status='verified'`, 나머지는 `superseded`).
+- `extraction_runs`: `model`, `prompt_version`, `source_document_id`, `status`, `cost`, `stats jsonb`, `started_at`. 같은 자료를 다른 모델·프롬프트로 다시 추출해 비교할 수 있게 한다.
+
+### 4.5 검토 상태 (`review_status`)
+
+`life_events`, `people`(kind ≠ self), `claims`, `event_terms`, `person_terms`에 둔다.
+
+```
+ai_extracted ──▶ in_review ──▶ verified
+      │               │
+      └──────▶ rejected ◀┘          verified ──▶ disputed (정정 요청 접수) ──▶ verified / rejected
+```
+
+- **공개 화면과 추천에는 `verified`만 쓴다** (ADR-011). AI 추출 결과는 같은 테이블에 들어가지만 RLS가 일반 사용자에게 보여주지 않는다. 즉 `review_status`가 검토 대기열 역할을 한다.
+- 사용자 본인 기록(self)은 검토 대상이 아니다. 기본값 `verified`이고 비공개다.
+
+### 4.6 검색용 임베딩 (`pgvector`)
+
+- `event_embeddings(event_id, model, dims, embedding vector(N), content_hash, created_at)`: 사건 제목·요약·선택·이유를 합쳐 만든다. 임베딩 모델을 바꾸면 새 행을 만들고, 다 만든 뒤 전환한다.
+- 검색은 **구조 필터 + 의미 검색** 하이브리드: 먼저 나이 범위·사건 유형·분류어로 후보를 좁히고, 그 안에서 벡터 유사도로 순위를 매긴다 (ADR-012). 인덱스는 HNSW.
+- 임베딩은 원문을 대신하지 않는다. 화면에 보여주는 근거는 항상 claim과 출처다.
+
+### 4.7 사용자 쪽 데이터 (비공개)
+
+| 테이블 | 내용 |
+| --- | --- |
+| `user_signals` | 관심사·고민·가치관·계획. `facet`, `term_id`(있으면), `text`, `at_age`(고민한 나이), `created_at` |
+| `user_embeddings` | 사용자 신호와 기록에서 만든 임베딩. **본인만 접근**, 비교는 서버에서만 |
+| `ai_consents` | `profile_id`, `scope`(matching / external_llm), `granted_at`, `revoked_at` |
+
+- 사용자 데이터를 AI 분석에 쓰려면 `ai_consents`에 동의가 있어야 한다. 동의를 철회하면 `user_embeddings`를 지운다.
+- 초기에는 **사용자 ↔ 공개 인물** 비교만 한다. 사용자끼리의 유사도는 계산하거나 노출하지 않는다 (커뮤니티 단계에서 별도 동의를 받은 뒤).
+- 지금 사용자 기록은 20자 한 줄이라 매칭 신호가 약하다. 더 받을지는 제품 결정이다 (ROADMAP 9절 D8).
+
+---
+
+## 5. ERD
 
 ```mermaid
 erDiagram
     profiles ||--o| people : "owns (self)"
-    profiles ||--o{ people : "manages (editor)"
-    people ||--o{ life_events : has
-    life_events ||--o{ event_sources : "cited by"
-    life_events ||--o{ event_media : has
-    life_events }o--o{ categories : "tagged (event_categories)"
-    people ||--o{ shares : "shared via"
-    life_events ||--o{ shares : "shared via"
-    profiles ||--o{ shares : "grants"
+    profiles ||--o{ ai_consents : grants
+    profiles ||--o{ user_signals : records
     profiles ||--o{ reflections : records
-    people ||--o{ reflections : "about"
+    people ||--o{ life_events : has
+    people ||--o{ person_terms : "described by"
+    life_events ||--o| event_choices : "may have"
+    life_events ||--o{ event_terms : "tagged"
+    life_events ||--o{ event_media : has
+    life_events ||--o{ event_embeddings : "indexed as"
+    taxonomy_terms ||--o{ event_terms : ""
+    taxonomy_terms ||--o{ person_terms : ""
+    taxonomy_terms ||--o{ user_signals : ""
+    source_documents ||--o{ claims : "evidence for"
+    extraction_runs ||--o{ claims : produced
+    source_documents ||--o{ extraction_runs : "processed by"
+    people ||--o{ shares : "shared via"
+    profiles ||--o{ shares : grants
 
     profiles {
         uuid id PK "= auth.users.id"
-        text display_name
         text role "user | editor | admin"
         smallint life_span_pref "80 | 100"
-        timestamptz created_at
         timestamptz deleted_at
     }
     people {
         uuid id PK
         text kind "self | public_figure | creator"
-        uuid owner_profile_id FK "self·인증 크리에이터만"
+        uuid owner_profile_id FK
         text display_name
-        date birth_date
-        text birth_precision "day | month | year"
-        date death_date
-        text visibility "private | link | public"
-        text verification "unverified | pending | verified | disputed"
-        text slug "공개 인물 URL"
-        timestamptz created_at
-        timestamptz updated_at
+        text slug
+        date birth_on
+        text birth_precision
+        date death_on
+        text death_precision
+        numeric death_age_min "derived"
+        numeric death_age_max "derived"
+        text visibility "private | shared | public"
+        text review_status
         timestamptz deleted_at
     }
     life_events {
@@ -86,245 +240,335 @@ erDiagram
         uuid person_id FK
         uuid author_profile_id FK
         text kind "past | plan"
-        date occurred_on "precision에 맞춰 내림"
-        text date_precision "day | month | year"
-        numeric legacy_age "v1 이관분만"
-        text title "1~80자"
-        text body "선택, 2000자"
-        text visibility "private | link | public"
-        text verification
-        timestamptz recorded_at "실제 작성 시각"
-        timestamptz updated_at
+        text event_type
+        text anchor "age | date"
+        numeric start_age
+        numeric end_age
+        date start_on
+        text start_precision
+        date end_on
+        text end_precision
+        numeric age_min "derived"
+        numeric age_max "derived"
+        text title
+        text summary
+        text visibility
+        text review_status
+        timestamptz recorded_at
         timestamptz deleted_at
     }
-    event_sources {
-        uuid id PK
+    event_choices {
+        uuid event_id PK
+        jsonb options
+        text rationale
+        text outcome
+    }
+    taxonomy_terms {
+        int id PK
+        text facet "value | concern | trait | theme | interest"
+        text slug
+        text label
+        int parent_id
+        int taxonomy_version
+    }
+    event_terms {
         uuid event_id FK
+        int term_id FK
+        real weight
+        uuid claim_id FK
+    }
+    person_terms {
+        uuid person_id FK
+        int term_id FK
+        real weight
+        uuid claim_id FK
+    }
+    source_documents {
+        uuid id PK
+        text source_type
         text url
-        text citation
-        text source_type "book | article | official | interview | other"
-        timestamptz accessed_at
+        text license
+        text retention
+    }
+    claims {
+        uuid id PK
+        text subject_type
+        uuid subject_id
+        text field
+        jsonb value
+        uuid source_document_id FK
+        text locator
+        text excerpt
+        text extracted_by "ai | human"
+        uuid extraction_run_id FK
+        real confidence
+        text review_status
+    }
+    extraction_runs {
+        uuid id PK
+        uuid source_document_id FK
+        text model
+        text prompt_version
+        text status
+    }
+    event_embeddings {
+        uuid event_id FK
+        text model
+        vector embedding
     }
     event_media {
         uuid id PK
         uuid event_id FK
-        text storage_path "bucket/owner/..."
-        text mime_type
-        int width
-        int height
-        text alt_text
+        text storage_path
+        text license
     }
-    categories {
-        smallint id PK
-        text slug
-        text label
+    user_signals {
+        uuid id PK
+        uuid profile_id FK
+        text facet
+        int term_id FK
+        text text
+        numeric at_age
+    }
+    ai_consents {
+        uuid profile_id FK
+        text scope
+        timestamptz granted_at
+        timestamptz revoked_at
     }
     shares {
         uuid id PK
         uuid granted_by FK
-        uuid person_id FK "둘 중 하나"
-        uuid event_id FK "둘 중 하나"
-        uuid grantee_profile_id FK "특정인 공유"
-        text token_hash "링크 공유"
+        uuid person_id FK
+        uuid grantee_profile_id FK
+        text token_hash
         timestamptz expires_at
         timestamptz revoked_at
     }
     reflections {
         uuid id PK
         uuid profile_id FK
-        uuid person_id FK
         text before_reaction
         text after_reaction
-        timestamptz created_at
     }
 ```
 
----
-
-## 4. 날짜와 나이
-
-### 4.1 날짜 정확도
-- `occurred_on`은 항상 `date`로 저장하고, 모르는 부분은 내린다: 연도만 알면 `YYYY-01-01` + `date_precision='year'`, 월까지 알면 `YYYY-MM-01` + `'month'`.
-- 화면에 표시하거나 나이를 계산할 때는 정확도를 반영한다. 연도만 아는 사건은 그 해의 **중간**(7월 1일)으로 계산하고 "약"을 붙인다.
-- 위인의 생년월일도 `birth_precision`을 갖는다. 기원전이나 아주 오래된 날짜가 필요해지면 그때 `date` 대신 연도 정수 + 정확도로 바꾸는 것을 검토한다 (지금은 필요 없음).
-
-### 4.2 발생일과 작성일
-- `occurred_on`: 사건이 일어난(또는 일어나길 바라는) 날
-- `recorded_at`: 사용자가 실제로 기록한 시각 (서버 `now()`, 클라이언트가 바꿀 수 없음)
-- `kind='plan'`이면 `occurred_on`이 미래여도 된다. `kind='past'`이면 `occurred_on <= current_date`를 제약조건으로 건다.
-
-### 4.3 공통 시간 계산 모듈 (`src/domain/time/`)
-- `ageAt(birth: PartialDate, at: PartialDate): { years: number, precision }` — 정확한 경우 달력 기준, 그렇지 않으면 근사
-- `clockPosition(age, lifeSpan)` — 현재 `src/lib/lifeClock.ts`의 `ageToMinutes`/`ageToAngle`
-- `alignByAge(people[], events[])` — 여러 사람을 "같은 나이" 축에 맞춰 비교
-- 이 모듈은 문구를 반환하지 않는다. 표시는 `shared/copy`가 맡는다 (ARCHITECTURE A2).
-
-### 4.4 원본 데이터와 파생 데이터
-
-| 원본 (저장) | 파생 (계산, 저장 안 함) |
-| --- | --- |
-| `people.birth_date`, `birth_precision` | 현재 나이, 시계 위치, 남은 시간 |
-| `life_events.occurred_on`, `date_precision` | 사건 당시 나이, 시계 각도, 점 배치·겹침 |
-| `profiles.life_span_pref` | 각도·분 변환 |
-| `reflections` | 반응 분포 통계 (필요하면 materialized view) |
-
-예외: 정렬·필터에 꼭 필요한 값(예: 인물 비교용 `age_at_event`)은 **생성 열**(`generated always as`)이나 뷰로 두고 직접 쓰지 않는다.
+`user_embeddings`는 `user_signals`와 같은 소유 규칙을 따르므로 그림에서 생략했다.
 
 ---
 
-## 5. 소유권과 권한
+## 6. 소유권과 권한
 
 | 대상 | 읽기 | 쓰기 |
 | --- | --- | --- |
-| 내 `profiles` 행 | 본인 | 본인 (`role`은 관리자만) |
-| `people` kind=self | 본인, 그리고 visibility·shares에 따라 | 본인 |
-| `people` kind=public_figure | visibility=public이면 누구나 | editor/admin만 |
-| `people` kind=creator (미인증) | public이면 누구나 | editor/admin만 |
-| `people` kind=creator (인증 소유) | public이면 누구나 | 소유 크리에이터 + editor/admin |
-| `life_events` | 부모 Person을 읽을 수 있고, 이벤트 visibility가 허용할 때 | 부모 Person에 쓸 수 있는 사람 |
-| `event_sources` | 이벤트와 같음 | editor/admin (self 이벤트는 본인) |
+| 내 `profiles` 행 | 본인 | 본인 (`role`은 admin만, 트리거로 보호) |
+| `people` kind=self | 본인, 공유받은 사람, visibility=public이면 누구나 | 본인 |
+| `people` kind=public_figure / creator | `visibility='public' and review_status='verified'`이면 누구나 | editor/admin (인증된 크리에이터는 자기 Person의 일부 열) |
+| `life_events` | 부모 Person을 읽을 수 있고, 이벤트 visibility가 허용하고, 인물 사건이면 verified일 때 | 부모 Person에 쓸 수 있는 사람 |
+| `claims`, `source_documents`, `extraction_runs` | verified claim의 출처 표시용 열만 공개 | editor/admin, 수집 파이프라인(서버) |
+| `user_signals`, `user_embeddings`, `ai_consents` | 본인만 | 본인 (임베딩은 서버만) |
 | `shares` | 발급자와 수신자 | 발급자 (Edge Function을 거쳐서) |
-| `reflections` | 본인 | 본인 (삽입만, 수정 불가) |
+| `reflections` | 본인 | 본인 (삽입만) |
 
-**기본값은 비공개:** `people.visibility`와 `life_events.visibility`의 기본값은 `'private'`다. 공개로 바꾸는 것은 사용자가 명시적으로 할 때만 한다.
-
-**공개 범위는 Person과 이벤트 중 더 좁은 쪽을 따른다:** Person이 private이면 이벤트가 public이어도 보이지 않는다.
+**공개 범위:** `visibility`는 `private | shared | public`. 기본값은 `private`다 (ADR-006). 실제로 보이는 범위는 **Person과 사건 중 더 좁은 쪽**을 따른다. `shared`는 `shares`에 기록된 사람(또는 링크)만 볼 수 있다. 링크 공유는 Edge Function이 토큰을 확인한 뒤 처리하고, RLS는 계정 간 공유만 다룬다.
 
 ---
 
-## 6. RLS 정책 (예시)
+## 7. RLS 정책 (예시)
 
-모든 테이블에 RLS를 켠다. `anon` 역할은 공개 인물·공개 이벤트 읽기만 할 수 있다.
+모든 테이블에 RLS를 켠다. `anon` 역할은 공개·검증된 인물 데이터 읽기만 할 수 있다.
 
 ```sql
--- 공통 헬퍼
+-- 헬퍼 (security definer: RLS를 우회해 판단만 한다. search_path 고정)
 create function public.is_editor() returns boolean
   language sql stable security definer set search_path = '' as $$
-  select exists (
-    select 1 from public.profiles
-    where id = auth.uid() and role in ('editor', 'admin') and deleted_at is null
-  );
+  select exists (select 1 from public.profiles
+                 where id = auth.uid() and role in ('editor','admin') and deleted_at is null);
 $$;
 
 create function public.can_write_person(p_person uuid) returns boolean
   language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.people p
+                 where p.id = p_person and p.deleted_at is null
+                   and (p.owner_profile_id = auth.uid() or public.is_editor()));
+$$;
+
+create function public.can_read_person(p_person uuid) returns boolean
+  language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from public.people p
-    where p.id = p_person and p.deleted_at is null
-      and (p.owner_profile_id = auth.uid() or public.is_editor())
-  );
+    where p.id = p_person and p.deleted_at is null and (
+      (p.visibility = 'public' and (p.kind = 'self' or p.review_status = 'verified'))
+      or p.owner_profile_id = auth.uid()
+      or public.is_editor()
+      or (p.visibility = 'shared' and exists (
+            select 1 from public.shares s
+            where s.person_id = p.id and s.grantee_profile_id = auth.uid()
+              and s.revoked_at is null and (s.expires_at is null or s.expires_at > now())))
+    ));
 $$;
 
 -- people
 alter table public.people enable row level security;
-
-create policy people_select on public.people for select using (
-  deleted_at is null and (
-    visibility = 'public'
-    or owner_profile_id = auth.uid()
-    or public.is_editor()
-    or exists (select 1 from public.shares s
-               where s.person_id = people.id and s.grantee_profile_id = auth.uid()
-                 and s.revoked_at is null and (s.expires_at is null or s.expires_at > now()))
-  )
-);
-
-create policy people_insert_self on public.people for insert with check (
-  kind = 'self' and owner_profile_id = auth.uid()
-);
-create policy people_insert_editor on public.people for insert with check (
-  kind <> 'self' and public.is_editor()
-);
+create policy people_select on public.people for select using (public.can_read_person(id));
+create policy people_insert_self on public.people for insert
+  with check (kind = 'self' and owner_profile_id = auth.uid());
+create policy people_insert_editor on public.people for insert
+  with check (kind <> 'self' and public.is_editor());
 create policy people_update on public.people for update
   using (public.can_write_person(id)) with check (public.can_write_person(id));
 
--- life_events
+-- life_events: 동작별로 나눈다
 alter table public.life_events enable row level security;
-
 create policy events_select on public.life_events for select using (
-  deleted_at is null
-  and exists (select 1 from public.people p where p.id = person_id)   -- people RLS가 함께 적용된다
-  and (visibility = 'public' or public.can_write_person(person_id))
-);
-create policy events_write on public.life_events for all
-  using (public.can_write_person(person_id))
+  deleted_at is null and public.can_read_person(person_id) and (
+    public.can_write_person(person_id)
+    or (visibility = 'public' and review_status = 'verified')
+    or (visibility = 'shared' and exists (select 1 from public.people p
+          where p.id = person_id and p.visibility in ('shared','public')))
+  ));
+create policy events_insert on public.life_events for insert
   with check (public.can_write_person(person_id) and author_profile_id = auth.uid());
+create policy events_update on public.life_events for update
+  using (public.can_write_person(person_id)) with check (public.can_write_person(person_id));
+create policy events_delete on public.life_events for delete
+  using (public.can_write_person(person_id));
 ```
 
-- 링크 공유(`token_hash`)는 RLS로 처리하지 않는다. Edge Function이 토큰을 확인한 뒤 `service_role`로 허용된 범위만 읽어 돌려준다.
-- `security definer` 함수는 `search_path = ''`로 고정하고, 테이블 이름에 스키마를 붙인다.
-- 정책을 바꿀 때마다 pgTAP 또는 SQL 테스트로 "다른 사용자의 private 이벤트가 보이지 않는다"를 확인한다.
+### 7.1 보호 열은 트리거로 막는다 (ADR-010)
+
+`with check`는 "바뀐 뒤의 행에 쓸 권한이 있는가"만 본다. 그래서 정책만으로는 소유자가 `owner_profile_id`, `kind`, `review_status`를 바꾸는 것을 막지 못한다. 보호할 열은 트리거로 막는다.
+
+```sql
+create function public.guard_protected_columns() returns trigger
+  language plpgsql security definer set search_path = '' as $$
+begin
+  if public.is_editor() or current_setting('request.jwt.claim.role', true) = 'service_role' then
+    return new;
+  end if;
+  if tg_table_name = 'people' and (
+       new.owner_profile_id is distinct from old.owner_profile_id
+    or new.kind            is distinct from old.kind
+    or new.review_status   is distinct from old.review_status) then
+    raise exception 'protected column';
+  end if;
+  if tg_table_name = 'life_events' and (
+       new.person_id         is distinct from old.person_id
+    or new.author_profile_id is distinct from old.author_profile_id
+    or new.review_status     is distinct from old.review_status
+    or new.age_min           is distinct from old.age_min      -- 파생값은 트리거만 쓴다
+    or new.age_max           is distinct from old.age_max) then
+    raise exception 'protected column';
+  end if;
+  if tg_table_name = 'profiles' and new.role is distinct from old.role then
+    raise exception 'protected column';
+  end if;
+  return new;
+end $$;
+```
+
+- `author_profile_id`는 insert 때만 정해지고 바뀌지 않는다. 그래서 편집자가 다른 사람이 쓴 사건을 고쳐도 작성자는 유지된다. 수정 이력은 `life_event_revisions`(감사 테이블)에 남긴다.
+- `age_min`/`age_max`를 계산하는 트리거는 이 보호 트리거보다 **나중에** 실행되도록 이름 순서를 정한다.
+
+### 7.2 정책 테스트 (pgTAP, 필수)
+
+- 다른 사용자의 private Person·사건이 보이지 않는다
+- 공유받은 사용자는 shared Person의 shared 사건을 보고, 철회 후에는 보지 못한다
+- `ai_extracted` 상태의 인물 사건은 일반 사용자와 `anon`에게 보이지 않는다
+- 일반 사용자는 `role`, `kind`, `owner_profile_id`, `review_status`, `age_min`을 바꿀 수 없다
+- 편집자가 고쳐도 `author_profile_id`는 바뀌지 않는다
 
 ---
 
-## 7. 제약조건과 인덱스
+## 8. 제약조건과 인덱스
 
 ```sql
--- 제약조건 예시
 alter table public.people
-  add constraint people_owner_matches_kind check (
-    (kind = 'self' and owner_profile_id is not null) or kind <> 'self'),
-  add constraint people_birth_before_death check (death_date is null or death_date >= birth_date);
-
-create unique index people_one_self_per_profile
-  on public.people (owner_profile_id) where kind = 'self' and deleted_at is null;
+  add constraint people_self_has_owner check (kind <> 'self' or owner_profile_id is not null),
+  add constraint people_birth_before_death check (death_on is null or birth_on is null or death_on >= birth_on);
+create unique index people_one_self_per_profile on public.people (owner_profile_id)
+  where kind = 'self' and deleted_at is null;
 create unique index people_slug_unique on public.people (slug) where slug is not null;
 
 alter table public.life_events
+  add constraint events_anchor_fields check (
+    (anchor = 'age'  and start_age is not null and start_on is null and end_on is null) or
+    (anchor = 'date' and start_on  is not null and start_age is null and end_age is null)),
+  add constraint events_period_order check (
+    (end_age is null or end_age >= start_age) and (end_on is null or end_on >= start_on)),
+  add constraint events_age_range check (age_min >= 0 and age_max >= age_min and age_max <= 130),
   add constraint events_title_len check (char_length(title) between 1 and 80),
-  add constraint events_body_len check (body is null or char_length(body) <= 2000),
-  add constraint events_past_not_future check (kind <> 'past' or occurred_on <= current_date),
-  add constraint events_precision_floor check (
-    (date_precision = 'year'  and extract(month from occurred_on) = 1 and extract(day from occurred_on) = 1) or
-    (date_precision = 'month' and extract(day from occurred_on) = 1) or
-     date_precision = 'day');
+  add constraint events_summary_len check (summary is null or char_length(summary) <= 2000);
 
--- 조회 패턴에 맞춘 인덱스
-create index events_person_date on public.life_events (person_id, occurred_on) where deleted_at is null;
-create index events_public on public.life_events (occurred_on) where visibility = 'public' and deleted_at is null;
-create index people_public_kind on public.people (kind, display_name) where visibility = 'public' and deleted_at is null;
-create index shares_grantee on public.shares (grantee_profile_id) where revoked_at is null;
+-- 인덱스: 같은 나이 탐색, 사람별 타임라인, 공개 목록
+create index events_age_range   on public.life_events using gist (numrange(age_min, age_max, '[]'))
+  where deleted_at is null;
+create index events_person_age  on public.life_events (person_id, age_min) where deleted_at is null;
+create index events_public_type on public.life_events (event_type, age_min)
+  where visibility = 'public' and review_status = 'verified' and deleted_at is null;
+create index event_terms_term   on public.event_terms (term_id, event_id);
+create index people_public_kind on public.people (kind, display_name)
+  where visibility = 'public' and review_status = 'verified' and deleted_at is null;
+create index claims_subject     on public.claims (subject_type, subject_id);
+create index claims_review      on public.claims (review_status) where review_status in ('ai_extracted','in_review','disputed');
+create index event_embeddings_hnsw on public.event_embeddings using hnsw (embedding vector_cosine_ops);
 ```
 
-enum 성격의 열은 처음에는 `text + check`로 두고, 값이 굳으면 Postgres enum으로 바꾼다 (값을 추가하기 쉽게 하려는 것).
+- **"지난 사건은 미래일 수 없다" 검사는 CHECK가 아니라 insert 트리거로 한다.** CHECK에 `current_date`를 쓰면 (1) Supabase 세션 시간대가 UTC라서 한국 시간 오전 9시 전의 "오늘" 기록이 거부되고, (2) 시간이 지나면 결과가 바뀌는 조건이라 덤프·복원이 깨질 수 있다. 트리거는 `(now() at time zone 'Asia/Seoul')::date`(또는 사용자 시간대)로 판단하고, `anchor='age'`면 현재 나이와 비교한다.
+- enum 성격의 열은 처음에는 `text + check`로 두고, 값이 굳으면 enum이나 참조 테이블로 바꾼다.
 
 ---
 
-## 8. 로컬 데이터 이관 (v1 → v2 → 서버)
+## 9. 로컬 데이터 이관 (v1 → v2 → 서버)
 
-1. **v2 로컬 스키마 (Phase 2):** `localStorage['lifeclock:v2']`에 Person·LifeEvent 형태로 저장한다. 앱이 시작될 때 `lifeclock:v1`이 있으면 변환해서 v2로 쓰고, **v1 키는 변환이 성공한 뒤 7일 동안 백업 키로 남긴다** (`lifeclock:v1:backup`).
-2. **Trace → LifeEvent 변환 규칙:**
-   - `occurred_on = birthDate + age × 365.25일`, 월 1일로 내림, `date_precision='month'`
-   - `legacy_age = age`를 함께 보관해 시계 위치가 바뀌지 않게 한다
-   - `kind: 'future' → 'plan'`, `text → title`, `createdAt → recorded_at`
-3. **첫 로그인 (Phase 3):** 로컬 v2 데이터가 있으면 "이 기기의 기록을 계정으로 옮길까요?"를 묻고, Edge Function `import-local`이 한 트랜잭션으로 넣는다. 같은 `id`(UUID)가 이미 있으면 건너뛴다 (재시도해도 안전하게).
-4. 변환 함수는 순수 함수로 만들고, v1 실제 샘플로 테스트한다.
+1. **먼저 (Phase 1):** version이 맞지 않거나 파싱에 실패해도 데이터를 지우지 않는다. 원본을 `lifeclock:v1:backup`에 보존한다.
+2. **v2 로컬 스키마 (Phase 2):** `localStorage['lifeclock:v2']`에 Person(self)과 LifeEvent 형태로 저장한다. 변환 규칙은 **근사 없이 그대로** 옮기는 것이다.
+   - `anchor='age'`, `start_age = age`, `age_min = age_max = age`
+   - `kind`: `past → past` (`event_type='memory'`), `future → plan` (`event_type='wish'`)
+   - `text → title`, `createdAt → recorded_at`, `id` 유지
+   - `birthDate → people.birth_on` (`precision='day'`), `lifeSpan → life_span_pref`
+3. **첫 로그인 (Phase 3):** 로컬 v2 데이터가 있으면 "이 기기의 기록을 계정으로 옮길까요?"를 묻고, Edge Function `import-local`이 한 트랜잭션으로 넣는다. 같은 `id`가 있으면 건너뛴다 (다시 실행해도 안전).
+4. 변환 함수는 순수 함수로 만들고, v1 실제 샘플로 테스트한다. 변환 전후 시계의 점 위치가 같아야 한다.
 
 ---
 
-## 9. 삭제, 내보내기, 복구
+## 10. 삭제, 내보내기, 복구
 
 | 작업 | 정책 |
 | --- | --- |
-| 이벤트 삭제 | `deleted_at` 설정 (soft delete). 30일 뒤 예약 작업이 hard delete와 미디어 삭제를 한다 |
-| 이벤트 복구 | 30일 안에는 "최근 삭제"에서 되돌릴 수 있다 |
-| 계정 삭제 | 즉시 로그인 차단 + 모든 Person·이벤트 soft delete. 30일 뒤 hard delete(Storage 포함). 공개 인물 편집 이력의 `author_profile_id`는 null로 바꾼다 |
-| 내보내기 | 본인 Person·이벤트·출처·반응을 JSON으로 내보낸다(미디어는 서명 URL 목록). 로컬 모드에서도 같은 형식으로 제공한다 |
-| 가져오기 | 내보내기 JSON을 그대로 가져올 수 있게 한다 (id 충돌 시 건너뛰기) |
+| 사건 삭제 | `deleted_at` 설정 (soft delete). 30일 뒤 예약 작업이 hard delete와 미디어·임베딩 삭제를 한다 |
+| 사건 복구 | 30일 안에는 "최근 삭제"에서 되돌린다 |
+| 계정 삭제 | 즉시 로그인 차단 + 모든 개인 데이터 soft delete. 30일 뒤 hard delete(Storage, 임베딩, 동의 기록 포함). 공개 인물 편집 이력의 `author_profile_id`는 null로 바꾼다 |
+| AI 동의 철회 | `user_embeddings` 즉시 삭제, 추천 캐시 무효화 |
+| 내보내기 | 본인 Person·사건·신호·반응을 JSON으로 내보낸다. 로컬 모드도 같은 형식 |
+| 인물 정정 요청 | 해당 사건·claim을 `disputed`로 바꾸고 공개 화면에서 숨긴 뒤 편집자가 처리한다 |
 
 ---
 
-## 10. 미디어(Storage)
+## 11. 미디어 (Storage)
 
-- 버킷 `event-media`는 **private**. 경로는 `{owner_profile_id}/{event_id}/{uuid}.{ext}`.
-- Storage 정책: 첫 경로 조각이 `auth.uid()`와 같을 때만 업로드·삭제할 수 있다. 공개 이벤트의 미디어는 서명 URL(짧은 만료)이나 공개 버킷 사본으로 제공한다.
-- 업로드 제한: 이미지(jpeg/png/webp)만, 5MB 이하. 서버에서 EXIF(위치 정보)를 제거한다.
-- 위인 이미지는 라이선스와 출처를 `event_sources`에 함께 남긴다.
+- 버킷 `event-media`는 **private**. 경로는 `{owner_profile_id}/{event_id}/{uuid}.{ext}`. 첫 경로 조각이 `auth.uid()`와 같을 때만 업로드·삭제할 수 있다.
+- 업로드: 이미지(jpeg/png/webp)만, 5MB 이하. 서버에서 EXIF(위치 정보)를 제거한다.
+- 인물 이미지는 라이선스를 `event_media.license`와 출처 claim에 남긴다. 라이선스를 확인할 수 없으면 쓰지 않는다.
 
 ---
 
-## 11. 백업과 환경
+## 12. 법·개인정보 (출시 전 필수)
 
-- **환경:** local(Supabase CLI, Docker) / staging / production은 각각 다른 프로젝트다. staging에는 실제 사용자 데이터를 복사하지 않고 seed 데이터만 넣는다.
-- **백업:** production은 Supabase 일일 백업 + PITR(유료 플랜 전환 시점에 결정). 분기마다 staging에서 복구 리허설을 한다.
-- **마이그레이션 순서:** 로컬에서 `supabase db reset`으로 검증 → PR 리뷰(사람) → staging 적용 → production 적용. 되돌릴 수 없는 변경(열 삭제, 타입 변경)은 "추가 → 이관 → 제거" 세 번의 배포로 나눈다.
+| 항목 | 정책 |
+| --- | --- |
+| 만 14세 미만 | 계정을 만들 때 생년월일로 판별한다. 법정대리인 동의 절차가 준비될 때까지 14세 미만은 계정 기능을 막고 로컬 모드만 허용한다 |
+| 저장 위치 | Supabase 리전은 서울(`ap-northeast-2`). 외부 LLM·임베딩 API로 보내는 것은 처리 위탁·국외 이전으로 처리방침에 적는다 |
+| 사용자 데이터 AI 활용 | 명시적 동의(`ai_consents`)가 있을 때만 쓴다. 모델 학습에 쓰지 않는 API 조건을 계약으로 확인한다 |
+| 저작권 | 원문은 기본적으로 저장하지 않는다(`retention='reference_only'`). 화면에는 요약과 출처 링크, 짧은 인용만 쓴다 |
+| 살아 있는 인물 | 초상권·명예훼손 위험. 정정·삭제 요청 창구, 본인 인증 후 직접 관리(claim), 검증되지 않은 사실은 공개하지 않는다 |
+| 민감 정보 | 건강, 종교, 정치 성향, 성적 지향, 범죄 이력은 AI가 자동으로 추출하지 않는다. 필요하면 편집자가 공개 출처를 근거로 직접 입력하고 따로 검토한다 |
+| 로그 | 생년월일, 기록 본문, 사용자 신호를 로그·분석 이벤트에 남기지 않는다 |
+
+---
+
+## 13. 백업과 환경
+
+- **환경:** local(Supabase CLI) / staging / production은 각각 다른 프로젝트다. staging에는 실제 사용자 데이터를 복사하지 않는다. 공개 인물 데이터는 staging에서 검토한 뒤 production으로 내보낸다.
+- **백업:** production은 일일 백업 + PITR(유료 플랜 전환 시점에 결정). 분기마다 staging에서 복구 리허설을 한다. 인물 지식 데이터(`people`, `life_events`, `claims`, `taxonomy_terms`)는 별도로 정기 덤프해 두어 서비스 데이터와 독립적으로 복원할 수 있게 한다.
+- **마이그레이션 순서:** 로컬 `supabase db reset` → PR 리뷰(사람) → staging → production. 되돌릴 수 없는 변경은 "추가 → 이관 → 제거" 세 번의 배포로 나눈다.
