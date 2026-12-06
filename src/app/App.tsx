@@ -3,12 +3,13 @@ import type { AppData, LifeSpan, Reaction, Trace } from '../domain/types'
 import { HAND_MS, initialUiState, reducer } from '../features/life-clock/model/reducer'
 import { ageFromBirthDate, canUseLifeSpan, displayAge, LIFE_SPAN_YEARS, roundAge } from '../domain/time/age'
 import { ageToAngle, ageToMinutes, angleToAge } from '../domain/time/clock'
-import { isTraceInLifeSpan, layoutDots, nearestDot } from '../features/life-clock/model/dots'
+import { isTraceInLifeSpan, layoutDots } from '../features/life-clock/model/dots'
 import { polarToXY } from '../shared/lib/polar'
 import { formatAgeTimeLong, formatAriaValueText, formatTimeLong } from '../shared/copy/format'
 import { useBackgroundTone } from '../features/life-clock/model/useBackgroundTone'
 import { useEntrySweep } from '../features/life-clock/model/useEntrySweep'
 import { useKeyStep } from '../features/life-clock/model/useKeyStep'
+import { useDotTooltip } from '../features/life-clock/model/useDotTooltip'
 import { clearAppData, createAppData, saveAppData } from '../data/local/storage'
 import { motionMs } from '../shared/lib/motion'
 import { reset as resetCopy } from '../shared/copy/copy'
@@ -30,7 +31,6 @@ import styles from './App.module.css'
 
 const DWELL_MS = 500 // 손 뗀 뒤 질문 카드까지
 const FIRST_REACTION_DELAY_MS = 2000 // 바늘이 멈춘 뒤 첫 반응 질문까지
-const TOOLTIP_MS = 1500
 const SUBMITTED_LINGER_MS = 1000 // "남겼어요" 표시 시간
 const REFLECTION_LINGER_MS = 4000 // 비교 문구 표시 후 NOW로
 
@@ -102,40 +102,7 @@ export default function App() {
   const flyingId = flight?.traceId ?? null
 
   // ---- 툴팁: 점을 ±3° 이내로 지나면 1.5초 -------------------------------
-  const lastNearId = useRef<string | null>(null)
-  const tooltipTimer = useRef<number | null>(null)
-  useEffect(() => {
-    const clearTimer = () => {
-      if (tooltipTimer.current !== null) {
-        window.clearTimeout(tooltipTimer.current)
-        tooltipTimer.current = null
-      }
-    }
-    if (!isScrubbing && !isExploring) {
-      lastNearId.current = null
-      clearTimer()
-      return
-    }
-    // 날아가는 중인 점은 아직 툴팁 대상이 아니다.
-    const near = nearestDot(
-      ui.handAngle,
-      flyingId ? dots.filter((d) => d.id !== flyingId) : dots,
-    )
-    if (!near) {
-      lastNearId.current = null
-      clearTimer()
-      dispatch({ type: 'SET_HIGHLIGHT', id: null })
-      return
-    }
-    if (near.id === lastNearId.current) return
-    lastNearId.current = near.id
-    clearTimer()
-    dispatch({ type: 'SET_HIGHLIGHT', id: near.id })
-    tooltipTimer.current = window.setTimeout(() => {
-      tooltipTimer.current = null
-      dispatch({ type: 'SET_HIGHLIGHT', id: null })
-    }, TOOLTIP_MS)
-  }, [ui.handAngle, isScrubbing, isExploring, dots, flyingId])
+  useDotTooltip(ui.handAngle, isScrubbing, isExploring, dots, flyingId, dispatch)
 
   // ---- 첫 반응 질문 (첫 방문, NOW에서 바늘이 멈춘 뒤 2초) -----------------
   const [firstReactionOpen, setFirstReactionOpen] = useState(false)
