@@ -7,6 +7,7 @@ import { isTraceInLifeSpan, layoutDots, nearestDot } from '../features/life-cloc
 import { polarToXY } from '../shared/lib/polar'
 import { formatAgeTimeLong, formatAriaValueText, formatTimeLong } from '../shared/copy/format'
 import { useBackgroundTone } from '../features/life-clock/model/useBackgroundTone'
+import { useEntrySweep } from '../features/life-clock/model/useEntrySweep'
 import { clearAppData, createAppData, saveAppData } from '../data/local/storage'
 import { motionMs } from '../shared/lib/motion'
 import { reset as resetCopy } from '../shared/copy/copy'
@@ -70,27 +71,14 @@ export default function App() {
   useBackgroundTone(displayAngle, ui.phase === 'ONBOARDING')
 
   // ---- 진입 연출: 바늘이 00:00에서 현재까지 회전 -------------------------
-  const [sweepKey, setSweepKey] = useState(() => (data ? 1 : 0))
-  const [revealStagger] = useState(() => data !== null)
-  useEffect(() => {
-    if (sweepKey === 0) return
-    let raf2 = 0
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => dispatch({ type: 'SET_HAND', angle: currentAngle }))
-    })
-    return () => {
-      cancelAnimationFrame(raf1)
-      cancelAnimationFrame(raf2)
-    }
-    // sweepKey가 바뀔 때만 실행한다. currentAngle은 그 시점의 값을 쓴다.
-  }, [sweepKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { revealStagger, startSweep } = useEntrySweep(data !== null, currentAngle, dispatch)
 
   const onBirthDateSubmit = (birthDate: string) => {
     const next = createAppData(birthDate)
     saveAppData(next)
     setData(next)
     dispatch({ type: 'ENTER_NOW', angle: 0, transitionMs: HAND_MS.enter })
-    setSweepKey((k) => k + 1)
+    startSweep()
   }
 
   // ---- 베젤 드래그 / 키보드 --------------------------------------------
