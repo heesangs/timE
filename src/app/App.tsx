@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import type { AppData, LifeSpan, Trace } from '../domain/types'
+import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
+import type { AppData, LifeSpan } from '../domain/types'
 import { HAND_MS, initialUiState, reducer } from '../features/life-clock/model/reducer'
-import { ageFromBirthDate, canUseLifeSpan, displayAge, LIFE_SPAN_YEARS, roundAge } from '../domain/time/age'
+import { ageFromBirthDate, canUseLifeSpan, displayAge, LIFE_SPAN_YEARS } from '../domain/time/age'
 import { ageToAngle, ageToMinutes, angleToAge } from '../domain/time/clock'
 import { isTraceInLifeSpan, layoutDots } from '../features/life-clock/model/dots'
-import { polarToXY } from '../shared/lib/polar'
 import { formatAgeTimeLong, formatAriaValueText, formatTimeLong } from '../shared/copy/format'
 import { useBackgroundTone } from '../features/life-clock/model/useBackgroundTone'
 import { useEntrySweep } from '../features/life-clock/model/useEntrySweep'
@@ -14,11 +13,9 @@ import { useFirstReaction } from '../features/reflection/model/useFirstReaction'
 import { useReflectionFlow } from '../features/reflection/model/useReflectionFlow'
 import { clearAppData, createAppData, saveAppData } from '../data/local/storage'
 import { reset as resetCopy } from '../shared/copy/copy'
-import { useDwell } from '../shared/lib/useDwell'
 import { useAnimatedAngle } from '../features/life-clock/model/useAnimatedAngle'
 import { OnboardingForm } from '../features/onboarding/ui/OnboardingForm'
 import { LifeClock } from '../features/life-clock/ui/LifeClock'
-import { CX, CY, DOT_RADIUS, VIEW } from '../features/life-clock/model/geometry'
 import { AgeReadout } from '../features/life-clock/ui/AgeReadout'
 import { QuestionCard } from '../features/traces/ui/QuestionCard'
 import { ReflectionCard } from '../features/reflection/ui/ReflectionCard'
@@ -26,25 +23,10 @@ import { ReturnButton } from '../features/life-clock/ui/ReturnButton'
 import { GuideCaption } from '../features/reflection/ui/GuideCaption'
 import { AppHeader } from './AppHeader'
 import { useLifeData } from './useLifeData'
+import { useTraceSubmit } from './useTraceSubmit'
 import { SettingsSheet } from '../features/settings/ui/SettingsSheet'
-import { DotFlight, type Point } from '../features/traces/ui/DotFlight'
+import { DotFlight } from '../features/traces/ui/DotFlight'
 import styles from './App.module.css'
-
-const DWELL_MS = 500 // 손 뗀 뒤 질문 카드까지
-const SUBMITTED_LINGER_MS = 1000 // "남겼어요" 표시 시간
-
-interface Flight {
-  traceId: string
-  text: string
-  fromRect: DOMRect
-  to: Point
-}
-
-function newId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
-  // 비보안 컨텍스트(LAN 테스트 등) 대비
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-}
 
 export default function App() {
   const { data, setData, update, today } = useLifeData()
@@ -80,8 +62,18 @@ export default function App() {
     startSweep()
   }
 
+  // ---- 질문 카드와 기록 제출 → 점으로 날아가는 모션 -------------------------
+  const exploringKind = ui.phase === 'PAST' ? 'past' : ui.phase === 'FUTURE' ? 'future' : null
+  const { cardStatus, setCardStatus, flight, setFlight, flyingId, questionReady, onSubmitTrace } = useTraceSubmit(
+    data,
+    exploringKind,
+    exploreAge,
+    lifeSpan,
+    svgRef,
+    update,
+  )
+
   // ---- 베젤 드래그 / 키보드 --------------------------------------------
-  const [cardStatus, setCardStatus] = useState<'open' | 'submitted' | 'hidden'>('open')
   const keyStep = useKeyStep(dispatch, currentAngle, lifeSpan)
 
   const onScrubStart = (angle: number) => {
@@ -96,10 +88,6 @@ export default function App() {
     keyStep(deltaYears)
   }
 
-  // ---- 질문 카드 제출 → 점으로 날아가는 모션 ------------------------------
-  const [flight, setFlight] = useState<Flight | null>(null)
-  const flyingId = flight?.traceId ?? null
-
   // ---- 툴팁: 점을 ±3° 이내로 지나면 1.5초 -------------------------------
   useDotTooltip(ui.handAngle, isScrubbing, isExploring, dots, flyingId, dispatch)
 
@@ -109,48 +97,6 @@ export default function App() {
     data,
     ui.handTransitionMs,
     update,
-  )
-
-  // ---- 질문 카드 (PAST/FUTURE에서 0.5초 머문 뒤) --------------------------
-  const questionReady = useDwell(isExploring, DWELL_MS)
-  const submittedTimer = useRef<number | null>(null)
-
-  const onSubmitTrace = (text: string, fromRect: DOMRect) => {
-    if (!data || !isExploring) return
-    const trace: Trace = {
-      id: newId(),
-      age: roundAge(exploreAge, lifeSpan),
-      kind: ui.phase === 'PAST' ? 'past' : 'future',
-      text,
-      // 제출 이벤트 핸들러 안이라 렌더 중 호출이 아니다 (오탐).
-      // oxlint-disable-next-line react/purity
-      createdAt: new Date().toISOString(),
-    }
-    const nextTraces = [...data.traces, trace]
-    update((d) => ({ ...d, traces: [...d.traces, trace] }))
-
-    // 점이 박힐 화면 좌표
-    const layout = layoutDots(nextTraces, lifeSpan).find((d) => d.id === trace.id)
-    const svg = svgRef.current
-    if (layout && svg) {
-      const rect = svg.getBoundingClientRect()
-      const scale = rect.width / VIEW
-      const p = polarToXY(CX, CY, DOT_RADIUS + layout.radiusOffset, layout.angle)
-      setFlight({ traceId: trace.id, text, fromRect, to: { x: rect.left + p.x * scale, y: rect.top + p.y * scale } })
-    }
-
-    setCardStatus('submitted')
-    if (submittedTimer.current !== null) window.clearTimeout(submittedTimer.current)
-    submittedTimer.current = window.setTimeout(() => {
-      submittedTimer.current = null
-      setCardStatus('hidden')
-    }, SUBMITTED_LINGER_MS)
-  }
-  useEffect(
-    () => () => {
-      if (submittedTimer.current !== null) window.clearTimeout(submittedTimer.current)
-    },
-    [],
   )
 
   // ---- 귀환과 관점 질문 ---------------------------------------------------
