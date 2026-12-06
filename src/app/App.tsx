@@ -16,11 +16,8 @@ import { useAnimatedAngle } from '../features/life-clock/model/useAnimatedAngle'
 import { OnboardingForm } from '../features/onboarding/ui/OnboardingForm'
 import { LifeClock } from '../features/life-clock/ui/LifeClock'
 import { AgeReadout } from '../features/life-clock/ui/AgeReadout'
-import { QuestionCard } from '../features/traces/ui/QuestionCard'
-import { ReflectionCard } from '../features/reflection/ui/ReflectionCard'
-import { ReturnButton } from '../features/life-clock/ui/ReturnButton'
-import { GuideCaption } from '../features/reflection/ui/GuideCaption'
 import { AppHeader } from './AppHeader'
+import { BottomPanel } from './BottomPanel'
 import { useLifeData } from './useLifeData'
 import { useTraceSubmit } from './useTraceSubmit'
 import { useSettings } from './useSettings'
@@ -133,41 +130,6 @@ export default function App() {
 
   const timeLongNow = formatTimeLong(ageToMinutes(currentAge, lifeSpan))
 
-  let bottom: React.ReactNode = null
-  switch (ui.phase) {
-    case 'NOW':
-      bottom = showFirstReaction ? (
-        <GuideCaption variant="firstReaction" onSelectReaction={onSelectFirstReaction} />
-      ) : (
-        <GuideCaption variant="guide" />
-      )
-      break
-    case 'PAST':
-    case 'FUTURE':
-      bottom = (
-        <>
-          <ReturnButton visible={ui.hasExplored} onClick={onReturn} />
-          {questionReady && cardStatus !== 'hidden' && (
-            <QuestionCard
-              key={`${ui.phase}-${ui.handAngle}`}
-              mode={ui.phase === 'PAST' ? 'past' : 'future'}
-              ageTimeLong={formatAgeTimeLong(exploreAge, lifeSpan)}
-              submitted={cardStatus === 'submitted'}
-              onSubmit={onSubmitTrace}
-            />
-          )}
-        </>
-      )
-      break
-    case 'REFLECTION':
-      bottom = reflectionReady ? (
-        <ReflectionCard firstReaction={data.firstReaction} timeLong={timeLongNow} onSelect={onSelectReflection} />
-      ) : null
-      break
-    default:
-      bottom = null
-  }
-
   return (
     <>
     <main className={styles.app} inert={settingsOpen}>
@@ -205,7 +167,24 @@ export default function App() {
           />
         </div>
       </div>
-      <div className={styles.bottom}>{bottom}</div>
+      <div className={styles.bottom}>
+        <BottomPanel
+          phase={ui.phase}
+          handAngle={ui.handAngle}
+          hasExplored={ui.hasExplored}
+          showFirstReaction={showFirstReaction}
+          onSelectFirstReaction={onSelectFirstReaction}
+          onReturn={onReturn}
+          questionReady={questionReady}
+          cardStatus={cardStatus}
+          exploreAgeTimeLong={formatAgeTimeLong(exploreAge, lifeSpan)}
+          onSubmitTrace={onSubmitTrace}
+          reflectionReady={reflectionReady}
+          firstReaction={data.firstReaction}
+          timeLongNow={timeLongNow}
+          onSelectReflection={onSelectReflection}
+        />
+      </div>
       {flight && (
         <DotFlight
           key={flight.traceId}
