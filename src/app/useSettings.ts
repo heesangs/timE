@@ -2,7 +2,7 @@ import { useCallback, useState, type Dispatch } from 'react'
 import type { LifeSpan, SelfLife } from '../domain/types'
 import { ageFromBirthDate, canUseLifeSpan, LIFE_SPAN_YEARS } from '../domain/time/age'
 import { ageToAngle } from '../domain/time/clock'
-import { clearAllLifeData, saveSelfLife } from '../data/local/storage'
+import type { LifeRepository } from '../data/repositories'
 import type { Action } from '../features/life-clock/model/reducer'
 import { reset as resetCopy } from '../shared/copy/copy'
 
@@ -11,6 +11,7 @@ import { reset as resetCopy } from '../shared/copy/copy'
  * 바꾸면 저장하고 바늘을 새 현재 시각으로 돌린다. clearCard는 질문 카드와 날아가는 점을 정리한다.
  */
 export function useSettings(
+  repo: LifeRepository,
   data: SelfLife | null,
   currentAge: number,
   today: Date,
@@ -21,7 +22,7 @@ export function useSettings(
   // ---- 전체 초기화 (상단 나이 길게 누르기, 설정의 모든 기록 지우기) ----------
   const onReset = () => {
     if (!window.confirm(resetCopy.confirm)) return
-    clearAllLifeData()
+    void repo.deleteAll()
     setData(null)
     clearCard()
     setSettingsOpen(false)
@@ -34,7 +35,7 @@ export function useSettings(
 
   /** 저장 후 바늘을 새 현재 시각으로 돌린다. */
   const recalibrate = (next: SelfLife) => {
-    saveSelfLife(next)
+    void repo.saveSelf(next)
     setData(next)
     clearCard()
     const age = ageFromBirthDate(next.person.birthOn, today)

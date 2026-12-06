@@ -69,6 +69,16 @@ describe('폴더 경계', () => {
     expect(found).toEqual([])
   })
 
+  it('data/ 밖에서는 저장소 인터페이스와 그 구현만 import한다 (storage·스키마 직접 사용 금지)', () => {
+    const allowed = new Set(['data/repositories', 'data/local/LocalLifeRepository'])
+    const found = violations((f) =>
+      f.path.startsWith('data/')
+        ? []
+        : importsOf(f).filter((t) => t.startsWith('data/') && !allowed.has(t.replace(/\.tsx?$/, ''))),
+    )
+    expect(found).toEqual([])
+  })
+
   it('localStorage는 data/에서만 쓴다', () => {
     const found = violations((f) =>
       !f.path.startsWith('data/') && /\blocalStorage\b/.test(stripComments(f.code)) ? ['localStorage'] : [],
