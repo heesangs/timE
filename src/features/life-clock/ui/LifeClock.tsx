@@ -1,15 +1,11 @@
 import { useMemo, useState, type KeyboardEvent, type RefObject } from 'react'
-import type { DotLayout } from '../../../domain/time/lifeClock'
-import { arcPath, polarToXY } from '../../../domain/time/lifeClock'
+import type { DotLayout } from '../model/dots'
+import { arcPath, polarToXY } from '../../../shared/lib/polar'
 import { readout } from '../../../shared/copy/copy'
 import { useBezelDrag } from '../model/useBezelDrag'
+import { CX, CY, DOT_RADIUS, R, VIEW } from '../model/geometry'
 import styles from './LifeClock.module.css'
 
-export const VIEW = 400
-export const CX = 200
-export const CY = 200
-export const R = 150
-export const DOT_RADIUS = R + 2
 const HAND_LENGTH = R - 14
 const TICK_COUNT = 24
 const LABELS: ReadonlyArray<{ angle: number; text: string }> = [

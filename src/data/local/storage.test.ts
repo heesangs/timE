@@ -163,3 +163,35 @@ describe('loadAppData / saveAppData', () => {
     expect(loadAppData()).toBeNull()
   })
 })
+
+describe('저장 데이터 파싱', () => {
+  it('기준 수명은 80 또는 100만 읽고, 그 외는 100', () => {
+    const read = (lifeSpan: unknown) =>
+      parseAppData(JSON.stringify({ version: 1, birthDate: '1990-01-01', lifeSpan }))?.lifeSpan
+    expect(read(80)).toBe(80)
+    expect(read(100)).toBe(100)
+    expect(read(90)).toBe(100)
+    expect(read(undefined)).toBe(100)
+  })
+
+  it('version 불일치 / 파싱 실패 → null', () => {
+    expect(STORAGE_KEY).toBe('lifeclock:v1')
+    expect(parseAppData(null)).toBeNull()
+    expect(parseAppData('{')).toBeNull()
+    expect(parseAppData(JSON.stringify({ version: 2, birthDate: '1990-01-01' }))).toBeNull()
+    expect(parseAppData(JSON.stringify({ version: 1 }))).toBeNull()
+  })
+
+  it('정상 데이터는 누락 필드를 기본값으로 채운다', () => {
+    const data = parseAppData(JSON.stringify({ version: 1, birthDate: '1990-01-01', traces: [{ bad: true }] }))
+    expect(data).toEqual({
+      version: 1,
+      birthDate: '1990-01-01',
+      lifeSpan: 100,
+      firstReaction: null,
+      firstReactionAskedAt: null,
+      traces: [],
+      reflections: [],
+    })
+  })
+})

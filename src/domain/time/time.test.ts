@@ -1,28 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import {
-  ageFromBirthDate,
-  ageToAngle,
-  ageToMinutes,
-  angleToAge,
-  arcPath,
-  classifyPosition,
-  clampAngle,
-  computeDelta,
-  isInBezel,
-  layoutDots,
-  nearestDot,
-  nextHandAngle,
-  normalizeAngle,
-  parseBirthDate,
-  pointerAngle,
-  polarToXY,
-  roundAge,
-} from './lifeClock'
-import { formatAgeTime, formatAgeTimeLong, formatAriaValueText, formatDelta, formatTimeLong, formatTimeShort } from '../../shared/copy/format'
-import { parseAppData, STORAGE_KEY } from '../../data/local/storage'
-import { birthDateRange, canUseLifeSpan, degPerYear, validateBirthDate } from './lifeClock'
-import { themeAtMinutes, toneHexAtMinutes } from '../../features/life-clock/model/tone'
 import type { Trace } from '../types'
+import { ageFromBirthDate, birthDateRange, canUseLifeSpan, parseBirthDate, roundAge, validateBirthDate } from './age'
+import { ageToAngle, ageToMinutes, angleToAge, classifyPosition, clampAngle, computeDelta, degPerYear, nextHandAngle, normalizeAngle } from './clock'
+import { arcPath, polarToXY } from '../../shared/lib/polar'
+import { isInBezel, pointerAngle } from '../../features/life-clock/model/geometry'
+import { layoutDots } from '../../features/life-clock/model/dots'
+import { formatAgeTime, formatAgeTimeLong, formatAriaValueText, formatDelta, formatTimeLong, formatTimeShort } from '../../shared/copy/format'
 
 describe('나이 ↔ 분 ↔ 각도', () => {
   it('50세 → 720분 → 180°', () => {
@@ -124,94 +107,6 @@ describe('과거/미래/현재 판정', () => {
     expect(formatDelta(computeDelta(50.2, 50))).toBe('')
     expect(computeDelta(50.2, 50).position).toBe('now')
     expect(formatDelta(computeDelta(49, 50))).toBe('현재보다 1년 전 (-14분)')
-  })
-})
-
-describe('점(Trace)', () => {
-  const t = (id: string, age: number, createdAt: string, kind: Trace['kind'] = 'past'): Trace => ({
-    id,
-    age,
-    kind,
-    text: id,
-    createdAt,
-  })
-
-  it('겹치는 점은 4px씩 바깥으로', () => {
-    const dots = layoutDots([
-      t('b', 34.2, '2026-01-02T00:00:00Z'),
-      t('a', 34.0, '2026-01-01T00:00:00Z'),
-      t('c', 60, '2026-01-03T00:00:00Z', 'future'),
-      t('d', 34.4, '2026-01-04T00:00:00Z'),
-    ])
-    expect(dots.map((d) => d.id)).toEqual(['a', 'b', 'c', 'd'])
-    expect(dots.map((d) => d.radiusOffset)).toEqual([0, 4, 0, 8])
-    expect(dots[2]!.angle).toBe(216)
-  })
-
-  it('±3° 이내 가장 가까운 점', () => {
-    const dots = [
-      { id: 'x', angle: 100 },
-      { id: 'y', angle: 104 },
-      { id: 'z', angle: 110 },
-    ]
-    expect(nearestDot(102.5, dots)?.id).toBe('y')
-    expect(nearestDot(101, dots)?.id).toBe('x')
-    expect(nearestDot(108, dots)?.id).toBe('z')
-    expect(nearestDot(120, dots)).toBeNull()
-  })
-})
-
-describe('배경 톤', () => {
-  it('키 포인트 값과 보간', () => {
-    expect(toneHexAtMinutes(0)).toBe('#0b1020')
-    expect(toneHexAtMinutes(360)).toBe('#b8c4d6')
-    expect(toneHexAtMinutes(720)).toBe('#fff4d6')
-    expect(toneHexAtMinutes(1080)).toBe('#e8a06b')
-    expect(toneHexAtMinutes(1440)).toBe('#0b1020')
-    // 03:00 은 깊은 밤과 새벽의 중간
-    expect(toneHexAtMinutes(180)).toBe('#626a7b')
-  })
-
-  it('어두우면 dark 테마, 밝으면 light 테마', () => {
-    expect(themeAtMinutes(0)).toBe('dark')
-    expect(themeAtMinutes(120)).toBe('dark')
-    expect(themeAtMinutes(360)).toBe('light')
-    expect(themeAtMinutes(720)).toBe('light')
-    expect(themeAtMinutes(1080)).toBe('light')
-    expect(themeAtMinutes(1320)).toBe('dark')
-    expect(themeAtMinutes(1440)).toBe('dark')
-  })
-})
-
-describe('저장 데이터 파싱', () => {
-  it('기준 수명은 80 또는 100만 읽고, 그 외는 100', () => {
-    const read = (lifeSpan: unknown) =>
-      parseAppData(JSON.stringify({ version: 1, birthDate: '1990-01-01', lifeSpan }))?.lifeSpan
-    expect(read(80)).toBe(80)
-    expect(read(100)).toBe(100)
-    expect(read(90)).toBe(100)
-    expect(read(undefined)).toBe(100)
-  })
-
-  it('version 불일치 / 파싱 실패 → null', () => {
-    expect(STORAGE_KEY).toBe('lifeclock:v1')
-    expect(parseAppData(null)).toBeNull()
-    expect(parseAppData('{')).toBeNull()
-    expect(parseAppData(JSON.stringify({ version: 2, birthDate: '1990-01-01' }))).toBeNull()
-    expect(parseAppData(JSON.stringify({ version: 1 }))).toBeNull()
-  })
-
-  it('정상 데이터는 누락 필드를 기본값으로 채운다', () => {
-    const data = parseAppData(JSON.stringify({ version: 1, birthDate: '1990-01-01', traces: [{ bad: true }] }))
-    expect(data).toEqual({
-      version: 1,
-      birthDate: '1990-01-01',
-      lifeSpan: 100,
-      firstReaction: null,
-      firstReactionAskedAt: null,
-      traces: [],
-      reflections: [],
-    })
   })
 })
 

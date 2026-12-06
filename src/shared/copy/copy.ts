@@ -24,7 +24,7 @@ export const onboarding = {
   errorTooOld: '100세 미만만 표시할 수 있어요.',
 } as const
 
-/** 생년월일 유효성 오류 문구 (lifeClock.validateBirthDate의 결과별) */
+/** 생년월일 유효성 오류 문구 (domain/time/age.ts validateBirthDate의 결과별) */
 export const birthDateErrors = {
   required: onboarding.errorRequired,
   future: onboarding.errorFuture,

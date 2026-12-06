@@ -1,6 +1,6 @@
 // localStorage 읽기/쓰기는 이 파일에서만 한다.
 import type { AppData } from '../../domain/types'
-import { isLifeSpan, LIFE_SPAN_YEARS } from '../../domain/time/lifeClock'
+import { isLifeSpan, LIFE_SPAN_YEARS } from '../../domain/time/age'
 
 export const STORAGE_KEY = 'lifeclock:v1'
 export const DATA_VERSION = 1 as const

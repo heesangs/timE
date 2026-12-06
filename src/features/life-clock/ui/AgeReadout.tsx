@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { ageToMinutes, computeDelta, displayAge } from '../../../domain/time/lifeClock'
+import { ageToMinutes, computeDelta } from '../../../domain/time/clock'
+import { displayAge } from '../../../domain/time/age'
 import { formatDelta, formatTimeShort } from '../../../shared/copy/format'
 import { readout, reset } from '../../../shared/copy/copy'
 import styles from './AgeReadout.module.css'

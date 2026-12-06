@@ -1,22 +1,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { AppData, LifeSpan, Reaction, Trace } from '../domain/types'
 import { HAND_MS, initialUiState, reducer } from '../features/life-clock/model/reducer'
-import {
-  ageFromBirthDate,
-  ageToAngle,
-  ageToMinutes,
-  angleToAge,
-  angleToMinutes,
-  canUseLifeSpan,
-  degPerYear,
-  displayAge,
-  isTraceInLifeSpan,
-  LIFE_SPAN_YEARS,
-  layoutDots,
-  nearestDot,
-  polarToXY,
-  roundAge,
-} from '../domain/time/lifeClock'
+import { ageFromBirthDate, canUseLifeSpan, displayAge, LIFE_SPAN_YEARS, roundAge } from '../domain/time/age'
+import { ageToAngle, ageToMinutes, angleToAge, angleToMinutes, degPerYear } from '../domain/time/clock'
+import { isTraceInLifeSpan, layoutDots, nearestDot } from '../features/life-clock/model/dots'
+import { polarToXY } from '../shared/lib/polar'
 import { formatAgeTimeLong, formatAriaValueText, formatTimeLong } from '../shared/copy/format'
 import { PAPER_HEX, rgbToHex, themeForBackground, toneAtMinutes } from '../features/life-clock/model/tone'
 import { clearAppData, createAppData, loadAppData, saveAppData } from '../data/local/storage'
@@ -25,7 +13,8 @@ import { reset as resetCopy } from '../shared/copy/copy'
 import { useDwell } from '../shared/lib/useDwell'
 import { useAnimatedAngle } from '../features/life-clock/model/useAnimatedAngle'
 import { OnboardingForm } from '../features/onboarding/ui/OnboardingForm'
-import { CX, CY, DOT_RADIUS, LifeClock, VIEW } from '../features/life-clock/ui/LifeClock'
+import { LifeClock } from '../features/life-clock/ui/LifeClock'
+import { CX, CY, DOT_RADIUS, VIEW } from '../features/life-clock/model/geometry'
 import { AgeReadout } from '../features/life-clock/ui/AgeReadout'
 import { QuestionCard } from '../features/traces/ui/QuestionCard'
 import { ReflectionCard } from '../features/reflection/ui/ReflectionCard'

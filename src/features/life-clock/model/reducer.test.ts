@@ -1,6 +1,6 @@
 // 현재 화면 상태 전이를 고정한다. 구조 정리 중 동작이 바뀌면 여기서 실패해야 한다.
 import { describe, expect, it } from 'vitest'
-import type { Phase, UiState } from '../../../domain/types'
+import type { Phase, UiState } from './types'
 import { HAND_MS, initialUiState, reducer } from './reducer'
 
 const ALL_PHASES: Phase[] = ['ONBOARDING', 'NOW', 'SCRUBBING', 'PAST', 'FUTURE', 'REFLECTION']

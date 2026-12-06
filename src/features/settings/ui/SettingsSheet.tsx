@@ -1,13 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { LifeSpan } from '../../../domain/types'
 import { birthDateErrors, settings } from '../../../shared/copy/copy'
-import {
-  birthDateRange,
-  canUseLifeSpan,
-  LIFE_SPAN_OPTIONS,
-  validateBirthDate,
-  type BirthDateError,
-} from '../../../domain/time/lifeClock'
+import { birthDateRange, canUseLifeSpan, LIFE_SPAN_OPTIONS, validateBirthDate, type BirthDateError } from '../../../domain/time/age'
 import styles from './SettingsSheet.module.css'
 
 export interface SettingsSheetProps {

@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { birthDateErrors, onboarding } from '../../../shared/copy/copy'
-import { birthDateRange, LIFE_SPAN_YEARS, validateBirthDate, type BirthDateError } from '../../../domain/time/lifeClock'
+import { birthDateRange, LIFE_SPAN_YEARS, validateBirthDate, type BirthDateError } from '../../../domain/time/age'
 import { IntroClock } from './IntroClock'
 import styles from './OnboardingForm.module.css'
 

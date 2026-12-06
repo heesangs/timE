@@ -1,6 +1,7 @@
 // 도메인 계산 결과(숫자)를 화면 문구로 바꾸는 함수. 문구 자체는 copy.ts에 있다.
 import { readout } from './copy'
-import { ageToMinutes, displayAge, LIFE_SPAN_YEARS, minutesToTimeParts, type Delta } from '../../domain/time/lifeClock'
+import { ageToMinutes, minutesToTimeParts, type Delta } from '../../domain/time/clock'
+import { displayAge, LIFE_SPAN_YEARS } from '../../domain/time/age'
 
 /** "오전 8:09" */
 export function formatTimeShort(minutes: number): string {

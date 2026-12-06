@@ -1,6 +1,6 @@
 // UiState 전이. 섹션 4 상태 표가 유일한 기준이다.
-import type { Phase, UiState } from '../../../domain/types'
-import { angleToAge, clampAngle, classifyPosition, nextHandAngle } from '../../../domain/time/lifeClock'
+import type { Phase, UiState } from './types'
+import { angleToAge, clampAngle, classifyPosition, nextHandAngle } from '../../../domain/time/clock'
 
 export const HAND_MS = {
   enter: 1200, // 온보딩/재방문: 00:00 → 현재

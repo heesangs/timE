@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
-import { isInBezel, pointerAngle } from '../../../domain/time/lifeClock'
+import { isInBezel, pointerAngle } from './geometry'
 
 export interface BezelGeometry {
   /** viewBox 한 변 길이 (정사각) */

@@ -1,5 +1,5 @@
 // 하루 중 분 → 배경색 선형 보간, 배경 밝기 → 전경색 테마.
-import { MINUTES_PER_DAY } from '../../../domain/time/lifeClock'
+import { MINUTES_PER_DAY } from '../../../domain/time/clock'
 
 export interface RGB {
   r: number

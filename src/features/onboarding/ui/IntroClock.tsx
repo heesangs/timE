@@ -1,4 +1,4 @@
-import { polarToXY } from '../../../domain/time/lifeClock'
+import { polarToXY } from '../../../shared/lib/polar'
 import styles from './IntroClock.module.css'
 
 const C = 120
