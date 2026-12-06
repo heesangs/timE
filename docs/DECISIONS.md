@@ -87,14 +87,14 @@
 ## ADR-010 보호 열은 RLS가 아니라 트리거로 막는다
 - 상태: 제안 · 2026-12-06
 - 맥락: RLS의 `with check`는 "바뀐 뒤의 행에 쓸 권한이 있는가"만 본다. 그래서 소유자가 `owner_profile_id`(남에게 넘기기), `kind`, `review_status`(스스로 검증됨 표시), `profiles.role`(스스로 편집자 되기)을 바꾸는 것을 막지 못한다.
-- 결정: `before update` 트리거 `guard_protected_columns`로 보호 열 변경을 editor/admin과 서버(`service_role`)에게만 허용한다. `author_profile_id`는 insert 때만 정하고 바꿀 수 없다. 파생값(`age_min`/`age_max`)은 계산 트리거만 쓴다 (`docs/DATABASE.md` 7.1절).
+- 결정: `before insert or update` 트리거 `guard_protected_columns`로 보호 열 변경을 editor/admin과 서버(`is_server()`: JWT `service_role` 또는 전용 DB 역할 `ingestion_writer`)에게만 허용한다. insert 때도 편집자·서버가 아니면 `self`가 아닌 Person의 사건을 `in_review`로 강제해 검토를 건너뛰지 못하게 한다. `author_profile_id`는 insert 때만 정하고 바꿀 수 없다. 파생값(`age_min`/`age_max`)은 계산 트리거만 쓰고, 생년월일 변경에 따른 재계산은 트랜잭션 한정 세션 플래그(`app.recompute`)로 통과시킨다 (`docs/DATABASE.md` 7.1절).
 - 근거: 권한 상승은 데이터 유출보다 피해가 크다. 열 단위 규칙은 트리거가 가장 명확하다.
 - 비용: 트리거 순서를 관리해야 한다. 정책 테스트(pgTAP)에 보호 열 사례를 넣어야 한다.
 
 ## ADR-011 AI가 추출한 사실은 사람이 검토해야 공개된다
 - 상태: 제안 · 2026-12-06
 - 맥락: 인물 데이터는 AI가 사용자의 인생을 이해하기 위한 지식 자산이다. AI 추출에는 환각이 섞이고, 살아 있는 인물이면 명예훼손 위험이 있다.
-- 결정: 추출 결과는 `review_status='ai_extracted'`로만 들어간다. 공개 화면, 같은 나이 탐색, 추천은 `verified`만 쓴다. 사실 하나하나를 `claims`(출처 위치, 짧은 인용, 모델·프롬프트 버전, 신뢰도)로 남긴다. 정정 요청이 오면 `disputed`로 바꾸고 숨긴다.
+- 결정: 추출 결과는 `review_status='ai_extracted'`로만 들어간다. 공개 화면, 같은 나이 탐색, 추천은 `verified`만 쓴다. 사실 하나하나를 `claims`(출처 위치, 짧은 인용, 모델·프롬프트 버전, 신뢰도)로 남긴다. 정정 요청이 오면 `disputed`로 바꾸고 숨긴다. 검토는 production DB 안에서 `review_status`로 하고(RLS가 검토 전 데이터를 숨김), staging은 파이프라인 시험과 품질 측정에만 쓴다. 출처는 원본 `claims`가 아니라 공개용 뷰 `public_event_sources`로만 화면에 내보낸다.
 - 근거: 신뢰가 서비스의 핵심 가치다. 주장 단위 근거가 있어야 추천에도 근거를 붙일 수 있다.
 - 비용: 편집자 검토 인력이 병목이 된다. 대응: 신뢰도 높은 항목부터 일괄 검토하는 도구, 정답셋 기반 품질 측정으로 검토 범위를 줄인다.
 - 재검토: 정답셋 기준 정확도가 충분히 높아지면 일부 사건 유형(출생·사망 같은 이정표)은 표본 검토로 바꿀 수 있다.

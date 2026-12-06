@@ -230,8 +230,17 @@ export interface LifeRepository {
   exportAll(): Promise<ExportBundle>
   deleteAll(): Promise<void>
 }
+
+// 공개 인물 데이터 읽기 전용. 로그인 여부·내 기록 저장 방식과 무관하게 항상 Supabase를 읽는다.
+export interface PeopleRepository {
+  findEventsAtAge(age: number, filter?: SameAgeFilter): Promise<SameAgeResult[]>  // 같은 나이 탐색
+  getPerson(slug: string): Promise<PublicPerson | null>
+  listPersonEvents(personId: string, range?: AgeRange): Promise<LifeEvent[]>       // 비교·타임라인
+  getSources(eventId: string): Promise<EventSource[]>                              // public_event_sources
+}
 ```
 
+- `LifeRepository`(내 기록)와 `PeopleRepository`(공개 인물)를 나눈다. 앱이 아직 로컬 저장 모드여도 같은 나이 탐색은 `PeopleRepository`로 Supabase의 공개·검증 데이터를 읽는다(anon 키, RLS 적용).
 - 비로그인 사용자는 `LocalLifeRepository`(localStorage), 로그인 사용자는 `SupabaseLifeRepository`를 쓴다. UI는 어느 쪽인지 모른다.
 - 처음 로그인하면 로컬 데이터를 서버로 한 번 옮기는 `importFromLocal`을 실행한다 (`docs/DATABASE.md` 9절).
 - 비동기 인터페이스로 바꾸는 시점은 Phase 2다. 그 전까지 로컬 구현은 동기 함수를 `Promise`로 감싸기만 한다.
@@ -276,6 +285,7 @@ source_documents ─▶ extraction_runs ─▶ claims ─▶ 편집자 검토 �
 
 - **앱과 분리한다.** `ingestion/`은 앱 번들에 포함되지 않는 배치 작업이다. Edge Function은 실행 시간 제한이 있으므로 큐(pgmq) + `pg_cron` 트리거 + 별도 워커(또는 편집자가 실행하는 스크립트)로 돌린다. 백엔드 중 **가장 먼저 독립 서비스로 떼어낼 후보**다.
 - **AI 결과는 검토 대기 상태로만 쓴다.** 추출기는 `review_status='ai_extracted'`로만 쓰고, 공개 화면과 추천은 `verified`만 쓴다. 검토 대기열은 `review_status`로 관리한다 (`docs/DATABASE.md` 4.5절).
+- **검토는 production DB 안에서 한다.** 워커는 전용 DB 역할(`ingestion_writer`)로 production에 쓰고, RLS가 검토 전 데이터를 숨긴다. staging은 파이프라인·프롬프트 시험과 품질 측정 용도이며, staging 데이터를 production으로 옮기지 않는다.
 - **주장 단위로 근거를 남긴다.** 날짜, 나이, 사건 유형, 선택지, 가치관 연결마다 출처 위치와 짧은 인용을 남긴다. 근거 없는 추론("아마 이런 가치관이었을 것")은 추출하지 않는다.
 - **추출 항목:** 생애 사건(시점·기간), 사건 유형(이정표·선택·도전·실패·전환점·성취·상실), 선택(선택지·고른 것·이유·결과), 가치관·고민·성향·주제(통제 어휘), 나이 정보.
 - **저작권:** 원문은 기본적으로 저장하지 않는다. 처리하는 동안만 메모리에 두고, 위치 정보·짧은 인용·임베딩만 남긴다.

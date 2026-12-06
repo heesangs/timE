@@ -72,7 +72,8 @@ npm run build    # tsc -b && vite build
 테스트 작성 기준:
 - 도메인 계산(`lib/`, `domain/`)과 reducer를 고치면 **반드시** 테스트를 추가하거나 고친다.
 - 저장 형식이나 마이그레이션을 고치면 이전 형식 샘플로 변환 테스트를 쓴다.
-- RLS 정책이나 트리거를 고치면 `docs/DATABASE.md` 7.2절의 정책 테스트를 모두 통과시킨다: 다른 사용자의 비공개 데이터 접근 불가, 검토 전(`ai_extracted`) 인물 데이터 비노출, 보호 열(`role`, `kind`, `owner_profile_id`, `review_status`, `author_profile_id`, `age_min`/`age_max`) 변경 불가.
+- RLS 정책이나 트리거를 고치면 `docs/DATABASE.md` 7.2절의 정책 테스트를 모두 통과시킨다: 다른 사용자의 비공개 데이터 접근 불가, public Person의 shared 사건이 공유받지 않은 사람에게 비노출, 검토 전(`ai_extracted`, `in_review`) 인물 데이터 비노출, insert로 검토 우회 불가, 보호 열(`role`, `kind`, `owner_profile_id`, `review_status`, `author_profile_id`, `age_min`/`age_max`) 변경 불가, `claims`·`event_embeddings`·`age_bucket_summary` 직접 읽기 불가.
+- materialized view와 일반 뷰에는 RLS가 적용되지 않는다. 새로 만들 때는 정의 자체를 공개·검증 데이터로 한정하거나, API에 노출하지 않는 스키마에 둔다.
 - 나이 계산(`computeAgeRange`)을 고치면 DB 함수와 `src/domain/time/`이 같은 테스트 사례를 통과해야 한다.
 - 버그를 고치면 그 버그를 재현하는 테스트를 먼저 쓴다.
 - 실패한 테스트는 숨기지 말고 출력과 함께 보고한다.

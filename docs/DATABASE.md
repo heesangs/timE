@@ -102,14 +102,13 @@ where p.kind <> 'self' and p.visibility = 'public' and e.review_status = 'verifi
   and numrange(e.age_min, e.age_max, '[]') && numrange(34.5, 35.5, '[)')
 order by uncertainty asc, overlap desc
 limit 50;
-
-create index events_age_range on public.life_events
-  using gist (numrange(age_min, age_max, '[]')) where deleted_at is null;
+-- 인덱스는 8절의 events_age_range (같은 식이어야 인덱스를 탄다)
 ```
 
 - **비교 축은 절대 나이다** (35세 대 35세). 기준 수명(80/100)이 다르면 시계의 같은 각도라도 나이가 다르므로 각도로 비교하지 않는다 (ADR-013). 시대 차이를 보정한 "상대 생애 단계" 비교는 후속 선택지다.
 - **사망한 인물:** `people.death_on`이 있으면 사망 나이 범위를 계산해 두고, 그 이후 나이에서는 "이미 생을 마친 나이"로 표시한다. 살아 있는 인물은 현재 나이 이후의 사건이 없다.
 - **탐색 중 조회 시점:** 바늘을 돌리는 동안에는 조회하지 않는다. 멈췄을 때(현재의 dwell 시점) 1세 구간으로 조회한다. 정수 나이별 요약(나이 × 사건 유형 × 분류어 개수)은 materialized view `age_bucket_summary`로 미리 만들어 둔다.
+  - **materialized view에는 RLS가 적용되지 않는다.** 그래서 정의 자체를 `visibility='public' and review_status='verified' and deleted_at is null` 데이터로 한정하고, API에 노출하지 않는 `private` 스키마에 둔다. 클라이언트는 `security definer` SQL 함수 `public.age_bucket_counts(age)`로만 읽는다.
 
 ### 3.4 원본 데이터와 파생 데이터
 
@@ -131,6 +130,8 @@ create index events_age_range on public.life_events
 `milestone`(출생·졸업·결혼 등 이정표) · `choice`(중요한 선택) · `challenge`(도전) · `failure`(실패·좌절) · `turning_point`(전환점) · `achievement`(성취) · `loss`(상실) · `period`(기간 경험) · `memory`(사용자 기억, v1 past) · `wish`(사용자 바람, v1 future)
 
 고정 어휘이고 `taxonomy_version`으로 버전을 관리한다. 값을 추가할 수는 있지만, 지우려면 이관이 필요하다.
+
+`kind`와의 관계: `kind`는 "이미 일어났나(past) / 앞으로의 계획·바람인가(plan)"만 나타내고, `event_type`은 사건의 성격이다. `memory`는 `kind='past'`에서만, `wish`는 `kind='plan'`에서만 쓴다(CHECK). 나머지 유형은 둘 다 쓸 수 있다 (예: plan + choice = "앞으로 내릴 선택").
 
 ### 4.2 선택 (`event_choices`)
 
@@ -156,6 +157,7 @@ create index events_age_range on public.life_events
   - 열: `subject_type`(person/event/choice/term_link), `subject_id`, `field`, `value jsonb`, `source_document_id`, `locator`(쪽·타임코드·문단), `excerpt`, `extracted_by`(`ai` | `human`), `extraction_run_id`, `confidence`, `review_status`, `reviewed_by`, `reviewed_at`
   - 사건 하나의 날짜, 나이, 유형, 선택지, 가치관 연결은 각각 다른 claim이 근거가 될 수 있다. 서로 다른 자료가 다른 말을 하면 claim이 여러 개 생기고, 편집자가 하나를 채택한다(`review_status='verified'`, 나머지는 `superseded`).
 - `extraction_runs`: `model`, `prompt_version`, `source_document_id`, `status`, `cost`, `stats jsonb`, `started_at`. 같은 자료를 다른 모델·프롬프트로 다시 추출해 비교할 수 있게 한다.
+- **공개 범위:** `claims`, `source_documents`, `extraction_runs` 원본 테이블은 편집자와 서버만 읽는다. RLS는 행 단위라 열을 골라 숨길 수 없으므로, 화면에 보여줄 출처는 공개용 뷰 `public_event_sources`(`security_invoker = true`)로만 내보낸다. 이 뷰는 `verified` claim의 사건 id, 출처 제목·URL·종류, 짧은 인용만 담는다. 신뢰도, 모델, 프롬프트, 원문 위치 같은 내부 정보는 담지 않는다.
 
 ### 4.5 검토 상태 (`review_status`)
 
@@ -168,6 +170,8 @@ ai_extracted ──▶ in_review ──▶ verified
 ```
 
 - **공개 화면과 추천에는 `verified`만 쓴다** (ADR-011). AI 추출 결과는 같은 테이블에 들어가지만 RLS가 일반 사용자에게 보여주지 않는다. 즉 `review_status`가 검토 대기열 역할을 한다.
+- **검토는 production DB 안에서 한다.** 수집 파이프라인은 production에 `ai_extracted`로 쓰고, 편집자가 같은 DB에서 `verified`로 올린다. staging은 파이프라인·프롬프트를 시험하고 품질을 재는 용도이며, staging의 데이터를 production으로 옮기지 않는다.
+- **insert로 검토를 건너뛸 수 없다.** 편집자나 서버가 아닌 사람이 `self`가 아닌 Person에 사건을 넣으면(예: 인증된 크리에이터) 트리거가 `review_status`를 `in_review`로 강제한다 (7.1절).
 - 사용자 본인 기록(self)은 검토 대상이 아니다. 기본값 `verified`이고 비공개다.
 
 ### 4.6 검색용 임베딩 (`pgvector`)
@@ -175,6 +179,7 @@ ai_extracted ──▶ in_review ──▶ verified
 - `event_embeddings(event_id, model, dims, embedding vector(N), content_hash, created_at)`: 사건 제목·요약·선택·이유를 합쳐 만든다. 임베딩 모델을 바꾸면 새 행을 만들고, 다 만든 뒤 전환한다.
 - 검색은 **구조 필터 + 의미 검색** 하이브리드: 먼저 나이 범위·사건 유형·분류어로 후보를 좁히고, 그 안에서 벡터 유사도로 순위를 매긴다 (ADR-012). 인덱스는 HNSW.
 - 임베딩은 원문을 대신하지 않는다. 화면에 보여주는 근거는 항상 claim과 출처다.
+- **접근:** `event_embeddings`에는 공개·검증된 인물 사건만 저장한다(사용자 본인 기록은 `user_embeddings`). 이 테이블은 RLS를 켜고 정책을 두지 않아 클라이언트가 읽을 수 없다. 서버(`service_role`)와 검색용 `security definer` 함수만 읽는다.
 
 ### 4.7 사용자 쪽 데이터 (비공개)
 
@@ -212,6 +217,8 @@ erDiagram
     source_documents ||--o{ extraction_runs : "processed by"
     people ||--o{ shares : "shared via"
     profiles ||--o{ shares : grants
+    profiles ||--o{ user_embeddings : "owns (private)"
+    life_events ||--o{ life_event_revisions : "audited by"
 
     profiles {
         uuid id PK "= auth.users.id"
@@ -351,9 +358,25 @@ erDiagram
         text before_reaction
         text after_reaction
     }
+    user_embeddings {
+        uuid profile_id FK
+        text model
+        vector embedding
+        timestamptz created_at
+    }
+    life_event_revisions {
+        bigint id PK
+        uuid event_id FK
+        uuid changed_by FK
+        jsonb before
+        jsonb after
+        timestamptz changed_at
+    }
 ```
 
-`user_embeddings`는 `user_signals`와 같은 소유 규칙을 따르므로 그림에서 생략했다.
+- `user_embeddings`는 `user_signals`와 같은 소유 규칙을 따른다 (본인만, 계산은 서버).
+- `life_event_revisions`는 사건 변경을 기록하는 감사 테이블이다. 트리거만 쓰고, 편집자와 해당 Person의 소유자만 읽는다.
+- `age_bucket_summary`(materialized view)와 `public_event_sources`(뷰)는 테이블이 아니라서 그림에 넣지 않았다.
 
 ---
 
@@ -365,7 +388,8 @@ erDiagram
 | `people` kind=self | 본인, 공유받은 사람, visibility=public이면 누구나 | 본인 |
 | `people` kind=public_figure / creator | `visibility='public' and review_status='verified'`이면 누구나 | editor/admin (인증된 크리에이터는 자기 Person의 일부 열) |
 | `life_events` | 부모 Person을 읽을 수 있고, 이벤트 visibility가 허용하고, 인물 사건이면 verified일 때 | 부모 Person에 쓸 수 있는 사람 |
-| `claims`, `source_documents`, `extraction_runs` | verified claim의 출처 표시용 열만 공개 | editor/admin, 수집 파이프라인(서버) |
+| `claims`, `source_documents`, `extraction_runs` | editor/admin, 서버만 (공개 출처는 뷰 `public_event_sources`로) | editor/admin, 수집 파이프라인(서버) |
+| `event_embeddings`, `age_bucket_summary` | 서버와 `security definer` 함수만 | 서버만 |
 | `user_signals`, `user_embeddings`, `ai_consents` | 본인만 | 본인 (임베딩은 서버만) |
 | `shares` | 발급자와 수신자 | 발급자 (Edge Function을 거쳐서) |
 | `reflections` | 본인 | 본인 (삽입만) |
@@ -401,11 +425,24 @@ create function public.can_read_person(p_person uuid) returns boolean
       (p.visibility = 'public' and (p.kind = 'self' or p.review_status = 'verified'))
       or p.owner_profile_id = auth.uid()
       or public.is_editor()
-      or (p.visibility = 'shared' and exists (
-            select 1 from public.shares s
-            where s.person_id = p.id and s.grantee_profile_id = auth.uid()
-              and s.revoked_at is null and (s.expires_at is null or s.expires_at > now())))
+      or (p.visibility = 'shared' and public.can_read_shared(p.id))
     ));
+$$;
+
+-- 이 Person을 계정 공유로 받았는가 (보는 사람 기준)
+create function public.can_read_shared(p_person uuid) returns boolean
+  language sql stable security definer set search_path = '' as $$
+  select auth.uid() is not null and exists (
+    select 1 from public.shares s
+    where s.person_id = p_person and s.grantee_profile_id = auth.uid()
+      and s.revoked_at is null and (s.expires_at is null or s.expires_at > now()));
+$$;
+
+-- 서버(파이프라인·Edge Function) 판별: JWT role 또는 전용 DB 역할
+create function public.is_server() returns boolean
+  language sql stable set search_path = '' as $$
+  select coalesce(auth.jwt() ->> 'role', '') = 'service_role'
+      or session_user in ('ingestion_writer', 'postgres');
 $$;
 
 -- people
@@ -424,8 +461,8 @@ create policy events_select on public.life_events for select using (
   deleted_at is null and public.can_read_person(person_id) and (
     public.can_write_person(person_id)
     or (visibility = 'public' and review_status = 'verified')
-    or (visibility = 'shared' and exists (select 1 from public.people p
-          where p.id = person_id and p.visibility in ('shared','public')))
+    -- shared 사건은 Person이 public이어도 공유받은 사람에게만 보인다
+    or (visibility = 'shared' and review_status = 'verified' and public.can_read_shared(person_id))
   ));
 create policy events_insert on public.life_events for insert
   with check (public.can_write_person(person_id) and author_profile_id = auth.uid());
@@ -443,9 +480,24 @@ create policy events_delete on public.life_events for delete
 create function public.guard_protected_columns() returns trigger
   language plpgsql security definer set search_path = '' as $$
 begin
-  if public.is_editor() or current_setting('request.jwt.claim.role', true) = 'service_role' then
+  -- 편집자, 서버, 그리고 나이 재계산 중(세션 플래그)은 통과
+  if public.is_editor() or public.is_server()
+     or current_setting('app.recompute', true) = 'on' then
     return new;
   end if;
+
+  if tg_op = 'INSERT' then
+    -- insert로 검토를 건너뛰지 못하게: self가 아닌 Person의 사건은 검토 대기로
+    if tg_table_name = 'life_events' and not exists (
+         select 1 from public.people p where p.id = new.person_id and p.kind = 'self') then
+      new.review_status := 'in_review';
+    end if;
+    if tg_table_name = 'people' and new.kind <> 'self' then
+      new.review_status := 'in_review';
+    end if;
+    return new;  -- age_min/age_max는 뒤이은 계산 트리거가 덮어쓴다
+  end if;
+
   if tg_table_name = 'people' and (
        new.owner_profile_id is distinct from old.owner_profile_id
     or new.kind            is distinct from old.kind
@@ -467,6 +519,10 @@ begin
 end $$;
 ```
 
+- 이 트리거는 `before insert or update`로 `people`, `life_events`, `profiles`에 건다.
+- **나이 재계산:** Person의 생년월일·정확도가 바뀌면 계산 함수가 `set_config('app.recompute', 'on', true)`(트랜잭션 한정)를 켠 뒤 그 사람의 `anchor='date'` 사건을 다시 계산한다. 이 플래그가 없으면 보호 트리거가 `age_min` 변경을 막는다. 플래그는 `security definer` 계산 함수 안에서만 켠다.
+- **서버 판별:** `is_server()`는 JWT의 `role`(`service_role`) 또는 전용 DB 역할(`ingestion_writer`)로 판단한다. 수집 워커는 DB에 직접 연결하므로 JWT가 없어서, 전용 역할이 필요하다. 이 역할은 인물 관련 테이블에만 insert/update 권한을 받고, 사용자 테이블(`user_*`, `ai_consents`, `reflections`)에는 권한이 없다.
+- **생성 순서:** 실제 마이그레이션에서는 `can_read_shared`, `is_server`를 `can_read_person`보다 먼저 만든다 (SQL 함수 본문은 만들 때 검사되기 때문).
 - `author_profile_id`는 insert 때만 정해지고 바뀌지 않는다. 그래서 편집자가 다른 사람이 쓴 사건을 고쳐도 작성자는 유지된다. 수정 이력은 `life_event_revisions`(감사 테이블)에 남긴다.
 - `age_min`/`age_max`를 계산하는 트리거는 이 보호 트리거보다 **나중에** 실행되도록 이름 순서를 정한다.
 
@@ -474,9 +530,14 @@ end $$;
 
 - 다른 사용자의 private Person·사건이 보이지 않는다
 - 공유받은 사용자는 shared Person의 shared 사건을 보고, 철회 후에는 보지 못한다
-- `ai_extracted` 상태의 인물 사건은 일반 사용자와 `anon`에게 보이지 않는다
+- **public Person의 shared 사건은 `anon`과 공유받지 않은 사용자에게 보이지 않는다**
+- `ai_extracted`, `in_review` 상태의 인물 사건은 일반 사용자와 `anon`에게 보이지 않는다
 - 일반 사용자는 `role`, `kind`, `owner_profile_id`, `review_status`, `age_min`을 바꿀 수 없다
+- **인증된 크리에이터가 `review_status='verified'`로 사건을 넣어도 `in_review`로 저장된다**
+- **insert 때 넣은 `age_min`/`age_max`는 계산값으로 덮어써진다**
+- 생년월일을 바꾸면 날짜 기준 사건의 나이가 다시 계산된다 (재계산이 보호 트리거에 막히지 않는다)
 - 편집자가 고쳐도 `author_profile_id`는 바뀌지 않는다
+- `claims`, `event_embeddings`, `age_bucket_summary`는 `anon`·일반 사용자가 직접 읽을 수 없고, `public_event_sources`에는 verified 출처만 나온다
 
 ---
 
@@ -496,7 +557,9 @@ alter table public.life_events
     (anchor = 'date' and start_on  is not null and start_age is null and end_age is null)),
   add constraint events_period_order check (
     (end_age is null or end_age >= start_age) and (end_on is null or end_on >= start_on)),
-  add constraint events_age_range check (age_min >= 0 and age_max >= age_min and age_max <= 130),
+  add constraint events_age_bounds check (age_min >= 0 and age_max >= age_min and age_max <= 130),
+  add constraint events_type_kind check (
+    (event_type <> 'memory' or kind = 'past') and (event_type <> 'wish' or kind = 'plan')),
   add constraint events_title_len check (char_length(title) between 1 and 80),
   add constraint events_summary_len check (summary is null or char_length(summary) <= 2000);
 
@@ -569,6 +632,6 @@ create index event_embeddings_hnsw on public.event_embeddings using hnsw (embedd
 
 ## 13. 백업과 환경
 
-- **환경:** local(Supabase CLI) / staging / production은 각각 다른 프로젝트다. staging에는 실제 사용자 데이터를 복사하지 않는다. 공개 인물 데이터는 staging에서 검토한 뒤 production으로 내보낸다.
+- **환경:** local(Supabase CLI) / staging / production은 각각 다른 프로젝트다. staging에는 실제 사용자 데이터를 복사하지 않는다. 인물 데이터의 검토와 공개는 production 안에서 `review_status`로 한다(4.5절). staging은 수집 파이프라인과 프롬프트를 시험하고 품질을 재는 곳이며, staging 데이터를 production으로 옮기지 않는다.
 - **백업:** production은 일일 백업 + PITR(유료 플랜 전환 시점에 결정). 분기마다 staging에서 복구 리허설을 한다. 인물 지식 데이터(`people`, `life_events`, `claims`, `taxonomy_terms`)는 별도로 정기 덤프해 두어 서비스 데이터와 독립적으로 복원할 수 있게 한다.
 - **마이그레이션 순서:** 로컬 `supabase db reset` → PR 리뷰(사람) → staging → production. 되돌릴 수 없는 변경은 "추가 → 이관 → 제거" 세 번의 배포로 나눈다.
