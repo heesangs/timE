@@ -44,8 +44,23 @@ export const settings = {
   birthDateHint: '나이를 다시 설정해요. 남긴 기록은 그대로 있어요.',
   birthDateSave: '나이 다시 설정',
   saved: '바뀌었어요',
+  transferLabel: '기록 옮기기',
+  transferHint: '다른 브라우저나 기기로 옮길 때 써요. 파일에는 생년월일과 남긴 기록이 들어 있어요.',
+  exportFile: '파일로 내보내기',
+  importFile: '파일에서 가져오기',
+  /** 내보내기 파일 이름. 내려받은 날(기기 시간대)을 붙인다. */
+  exportFileName: (today: Date) =>
+    `life-clock-${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}.json`,
+  importConfirm: '지금 기록을 파일의 기록으로 바꿀까요? 지금 기록은 이 브라우저에 따로 보관돼요.',
   resetLabel: '처음부터 다시',
   resetAll: '모든 기록 지우기',
+} as const
+
+/** 하단 토스트 문구 */
+export const toast = {
+  imported: '기록을 가져왔어요',
+  importInvalid: '이 파일은 읽을 수 없어요. 인생 시계에서 내보낸 파일인지 확인해 주세요.',
+  saveFailed: '기록을 저장하지 못했어요. 저장 공간이 부족하거나 비공개 모드일 수 있어요.',
 } as const
 
 export const guide = {

@@ -23,6 +23,9 @@ import { useTraceSubmit } from './useTraceSubmit'
 import { useSettings } from './useSettings'
 import { SettingsSheet } from '../features/settings/ui/SettingsSheet'
 import { DotFlight } from '../features/traces/ui/DotFlight'
+import { Toast } from '../shared/ui/Toast'
+import { useToast } from '../shared/lib/useToast'
+import { toast as toastCopy } from '../shared/copy/copy'
 import styles from './App.module.css'
 
 interface LifeAppProps {
@@ -33,7 +36,10 @@ interface LifeAppProps {
 
 /** 화면 본체. 저장소 로드가 끝난 뒤에 그린다 (App.tsx). */
 export function LifeApp({ repo, initialData }: LifeAppProps) {
-  const { data, setData, update, today } = useLifeData(repo, initialData)
+  const { toastMessage, toastKey, showToast } = useToast()
+  const { data, setData, update, persist, today } = useLifeData(repo, initialData, () =>
+    showToast(toastCopy.saveFailed),
+  )
   const [ui, dispatch] = useReducer(reducer, data !== null, initialUiState)
   const svgRef = useRef<SVGSVGElement>(null)
 
@@ -112,18 +118,29 @@ export function LifeApp({ repo, initialData }: LifeAppProps) {
   )
 
   // ---- 설정과 전체 초기화 ---------------------------------------------------
-  const { settingsOpen, openSettings, closeSettings, onReset, onChangeLifeSpan, onChangeBirthDate } = useSettings(
+  const {
+    settingsOpen,
+    openSettings,
+    closeSettings,
+    onReset,
+    onChangeLifeSpan,
+    onChangeBirthDate,
+    onExport,
+    onImportText,
+  } = useSettings({
     repo,
     data,
     currentAge,
     today,
     setData,
-    () => {
+    persist,
+    clearCard: () => {
       setFlight(null)
       setCardStatus('open')
     },
+    showToast,
     dispatch,
-  )
+  })
 
   // ---- 렌더 ---------------------------------------------------------------
   if (ui.phase === 'ONBOARDING' || !data) {
@@ -211,9 +228,12 @@ export function LifeApp({ repo, initialData }: LifeAppProps) {
         onChangeLifeSpan={onChangeLifeSpan}
         onChangeBirthDate={onChangeBirthDate}
         onResetAll={onReset}
+        onExport={onExport}
+        onImportText={onImportText}
         onClose={closeSettings}
       />
     )}
+    <Toast message={toastMessage} messageKey={toastKey} />
     </>
   )
 }

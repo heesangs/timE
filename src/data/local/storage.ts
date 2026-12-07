@@ -9,6 +9,8 @@ import { parseAppData, V1_BACKUP_KEY, V1_KEY } from './v1'
 export const STORAGE_KEY = 'lifeclock:v2'
 /** 읽을 수 없는 v2 데이터를 지우기 전에 원본을 보존하는 키. 가장 처음 보존한 원본을 유지한다. */
 export const BACKUP_KEY = 'lifeclock:v2:backup'
+/** 파일에서 가져오기 직전의 v2 원본 (되돌리기용). 가져올 때마다 덮어쓴다. */
+export const BEFORE_IMPORT_KEY = 'lifeclock:v2:before-import'
 
 export function createSelfLife(birthOn: string): SelfLife {
   return {
@@ -71,18 +73,37 @@ function backupRaw(store: Storage, key: string, raw: string): boolean {
   }
 }
 
-export function saveSelfLife(data: SelfLife): void {
+/** 저장한다. localStorage를 쓸 수 없거나 저장 공간이 부족하면 false (알림은 화면이 띄운다, 로드맵 2-7). */
+export function saveSelfLife(data: SelfLife): boolean {
   const store = getStore()
-  if (!store) return
+  if (!store) return false
   try {
     store.setItem(STORAGE_KEY, JSON.stringify(data))
+    return true
   } catch {
-    // 저장 공간 부족 등은 조용히 무시한다 (기록은 선택). 알림은 로드맵 2-7.
+    return false
+  }
+}
+
+/**
+ * 가져온 데이터로 바꾼다. 지금 v2 원본을 BEFORE_IMPORT_KEY에 먼저 보관한다.
+ * 보관이나 저장에 실패하면 false이고, 지금 데이터는 그대로 둔다.
+ */
+export function replaceSelfLife(next: SelfLife): boolean {
+  const store = getStore()
+  if (!store) return false
+  const current = store.getItem(STORAGE_KEY)
+  try {
+    if (current !== null) store.setItem(BEFORE_IMPORT_KEY, current)
+    store.setItem(STORAGE_KEY, JSON.stringify(next))
+    return true
+  } catch {
+    return false
   }
 }
 
 /** 모든 기록 지우기: v1·v2와 보존해 둔 원본을 모두 지운다. */
 export function clearAllLifeData(): void {
   const store = getStore()
-  for (const key of [STORAGE_KEY, BACKUP_KEY, V1_KEY, V1_BACKUP_KEY]) store?.removeItem(key)
+  for (const key of [STORAGE_KEY, BACKUP_KEY, BEFORE_IMPORT_KEY, V1_KEY, V1_BACKUP_KEY]) store?.removeItem(key)
 }
