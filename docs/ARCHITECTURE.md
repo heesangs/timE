@@ -251,7 +251,7 @@ src/
 
 ### 3.5 데이터 접근 계층
 
-**[사실, Phase 2]** 지금 `src/data/repositories.ts`의 `LifeRepository`는 화면이 쓰는 메서드만 있다: `loadSelf`, `createSelf`, `saveSelf`(전체 저장), `deleteAll`. 사건 단위 메서드는 서버 구현이 생길 때(Phase 3) 아래 목표 형태로 넓힌다.
+**[사실, Phase 2]** 지금 `src/data/repositories.ts`의 `LifeRepository`는 화면이 쓰는 메서드만 있다: `loadSelf`, `createSelf`, `saveSelf`(전체 저장, 실패하면 reject), `deleteAll`, 그리고 로드맵 2-6의 `exportSelf`(화면의 지금 데이터 → 파일 내용), `parseExport`(파일 내용 → 데이터, 바꾸지 않음), `replaceSelf`(가져온 데이터로 바꾸기, 이전 데이터 보관). 사건 단위 메서드는 서버 구현이 생길 때(Phase 3) 아래 목표 형태로 넓힌다.
 
 ```ts
 // src/data/repositories.ts (목표 형태, 예시)

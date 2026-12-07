@@ -707,7 +707,9 @@ create index event_embeddings_hnsw on public.event_embeddings using hnsw (embedd
      3. v1이 있으면 v2로 옮겨 저장한다. **v1 원본은 지우지 않는다** (이전 버전으로 되돌려도 기록이 보이도록). 다음 저장 형식 변경 때 지운다.
      4. v1도 읽을 수 없으면 v1 원본을 `lifeclock:v1:backup`에 보존한 뒤 지운다 (1절).
    - v1 원본을 남기므로, v2가 깨지면 v1을 옮긴 시점의 기록으로 돌아간다. 그 뒤에 남긴 기록은 `lifeclock:v2:backup`에만 있다. 백업을 되살리는 화면은 아직 없다.
-   - "모든 기록 지우기"는 v1·v2와 두 백업을 모두 지운다.
+   - **파일에서 가져오기 (로드맵 2-6):** 설정에서 내보낸 파일(10절 형식)을 고르면, 확인을 받은 뒤 지금 v2를 파일 내용으로 **바꾼다** (합치지 않는다). 바꾸기 전 v2 원본은 `lifeclock:v2:before-import`에 보관한다. 가져올 때마다 덮어쓰고, 되살리는 화면은 아직 없다. 보관이나 저장에 실패하면 아무것도 바꾸지 않는다.
+   - **저장 실패 (로드맵 2-7):** localStorage를 쓸 수 없거나 저장 공간이 부족하면 하단 토스트로 알린다. 화면의 데이터는 메모리에 남으므로 그 사이에 내보내기로 살릴 수 있다.
+   - "모든 기록 지우기"는 v1·v2와 두 백업, 가져오기 전 보관본을 모두 지운다.
 3. **첫 로그인 (Phase 3):** 로컬 v2 데이터가 있으면 "이 기기의 기록을 계정으로 옮길까요?"를 묻고, Edge Function `import-local`이 한 트랜잭션으로 넣는다.
    - **ID 처리:** 로컬 `id`는 항상 `legacy_id`에 보관한다. 서버 `id`는 로컬 `id`가 올바른 UUID면 그대로 쓰고, 아니면 `uuid_v5(앱 고정 namespace, profile_id ∥ ':' ∥ legacy_id)`로 만든다. 같은 입력이면 항상 같은 UUID가 나온다.
    - **다시 실행해도 안전:** `(person_id, legacy_id)` 유니크 인덱스에 걸리면 건너뛴다(`on conflict do nothing`). 그래서 중간에 실패해서 다시 실행해도 중복이 생기지 않는다.
@@ -726,7 +728,7 @@ create index event_embeddings_hnsw on public.event_embeddings using hnsw (embedd
 | 물리 삭제 | 예약 작업(`service_role`)만 한다. 30일이 지난 행, 그 버전, 임베딩, 미디어를 지우고 `audit_log`에 남긴다 |
 | 계정 삭제 | 즉시 로그인 차단 + 모든 개인 데이터 soft delete. 30일 뒤 물리 삭제(Storage, 임베딩, 동의 기록 포함). 공개 인물 편집 이력의 `author_profile_id`·`approved_by`는 null로 바꾼다 |
 | AI 동의 철회 | `user_embeddings` 즉시 삭제, 추천 캐시 무효화 |
-| 내보내기 | 본인 Person·사건(작업본)·신호·반응을 JSON으로 내보낸다. 로컬 모드도 같은 형식 |
+| 내보내기 | 본인 Person·사건(작업본)·신호·반응을 JSON으로 내보낸다. 로컬 모드도 같은 형식. **[사실, 로컬]** `{ format: 'lifeclock-export', version: 1, exportedAt, data: SelfLife(v2) }` (`src/data/schemas/exportBundle.ts`). 가져올 때 같은 스키마와 생년월일 검사를 거치고, 1MB를 넘으면 읽지 않는다. 서버 구현이 생기면 `version`을 올려 신호·반응을 더한다 |
 | 인물 정정 요청 | `mark_disputed()`로 `published_version_id = null`(즉시 비공개), 작업본은 `disputed`. reviewer가 처리하고 다시 승인해야 공개된다 |
 
 ---
