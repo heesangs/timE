@@ -3,6 +3,23 @@
 begin;
 select plan(20);
 
+-- 승인에는 채택된 근거가 필요하다(B2-3). 인물의 생몰일과 그 인물 사건마다 채택된 근거를 넣는다(서버 권한).
+create function pg_temp.add_evidence(p_person uuid) returns void language plpgsql as $f$
+declare sid uuid;
+begin
+  insert into public.source_documents (source_type, title, license)
+  values ('official_record', '허구 연보 (테스트 근거)', 'fictional') returning id into sid;
+  insert into public.claims (person_id, field, source_document_id, excerpt, status)
+  select p.id, f, sid, '허구 근거', 'verified'
+  from public.people p cross join unnest(array['birth', 'death']) f
+  where p.id = p_person and ((f = 'birth' and p.birth_on is not null) or (f = 'death' and p.death_on is not null));
+  insert into public.claims (event_id, field, source_document_id, excerpt, status)
+  select e.id, f, sid, '허구 근거', 'verified'
+  from public.life_events e cross join unnest(array['time', 'choice.rationale', 'choice.outcome']) f
+  where e.person_id = p_person and (f = 'time' or e.event_type in ('choice', 'turning_point'));
+end;
+$f$;
+
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000006a1', 'self@example.test'),
   ('00000000-0000-0000-0000-0000000006e1', 'editor@example.test'),
@@ -19,6 +36,9 @@ update public.people set visibility = 'public' where id = current_setting('t.p')
 insert into public.life_events (person_id, kind, event_type, anchor, start_on, start_precision, title, summary, visibility)
 values (current_setting('t.p')::uuid, 'past', 'turning_point', 'date', '1914-01-01', 'year', '허구의 전환점', '요약', 'public');
 select set_config('t.e', (select id::text from public.life_events where title = '허구의 전환점'), true);
+reset role;
+select pg_temp.add_evidence(current_setting('t.p')::uuid);
+set local role authenticated;
 
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-0000000006f1", "role": "authenticated"}', true);
 select public.review_approve('person', current_setting('t.p')::uuid);

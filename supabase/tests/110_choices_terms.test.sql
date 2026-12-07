@@ -34,6 +34,24 @@ values ('50000000-0000-0000-0000-000000011001', '20000000-0000-0000-0000-0000000
 insert into public.taxonomy_terms (taxonomy_version, facet, slug, label) values
   (1, 'value', 'fictional-a', '허구 가'), (1, 'value', 'fictional-b', '허구 나'),
   (1, 'theme', 'fictional-c', '허구 다'), (1, 'theme', 'fictional-d', '허구 라');
+-- 승인에는 채택된 근거가 필요하다(B2-3). 인물의 생몰일과 그 인물 사건마다 채택된 근거를 넣는다(서버 권한).
+create function pg_temp.add_evidence(p_person uuid) returns void language plpgsql as $f$
+declare sid uuid;
+begin
+  insert into public.source_documents (source_type, title, license)
+  values ('official_record', '허구 연보 (테스트 근거)', 'fictional') returning id into sid;
+  insert into public.claims (person_id, field, source_document_id, excerpt, status)
+  select p.id, f, sid, '허구 근거', 'verified'
+  from public.people p cross join unnest(array['birth', 'death']) f
+  where p.id = p_person and ((f = 'birth' and p.birth_on is not null) or (f = 'death' and p.death_on is not null));
+  insert into public.claims (event_id, field, source_document_id, excerpt, status)
+  select e.id, f, sid, '허구 근거', 'verified'
+  from public.life_events e cross join unnest(array['time', 'choice.rationale', 'choice.outcome']) f
+  where e.person_id = p_person and (f = 'time' or e.event_type in ('choice', 'turning_point'));
+end;
+$f$;
+select pg_temp.add_evidence('10000000-0000-0000-0000-000000011001');
+
 create function pg_temp.term(p_slug text) returns int language sql as $f$
   select id from public.taxonomy_terms where slug = p_slug;
 $f$;

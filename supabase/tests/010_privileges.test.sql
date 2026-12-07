@@ -99,9 +99,12 @@ select is(
     order by 1
   ),
   array['private.can_edit_event', 'private.can_edit_person',
+        'public.add_claim', 'public.add_source_document',
         'public.admin_grant_role', 'public.admin_revoke_role', 'public.create_public_person',
-        'public.event_sources', 'public.mark_disputed', 'public.person_timeline', 'public.public_person', 'public.restore_event',
-        'public.review_approve', 'public.review_reject', 'public.soft_delete_event', 'public.unpublish'],
+        'public.event_sources', 'public.mark_disputed', 'public.my_review_feedback',
+        'public.person_timeline', 'public.public_person', 'public.restore_event',
+        'public.review_approve', 'public.review_claim', 'public.review_reject',
+        'public.set_event_terms', 'public.set_person_terms', 'public.soft_delete_event', 'public.unpublish'],
   'authenticated: RLS 정책용 can_edit_person·can_edit_event와 공개 함수만 실행 가능 (특권 함수는 안에서 역할 확인)'
 );
 
