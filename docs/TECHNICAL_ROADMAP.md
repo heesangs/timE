@@ -110,7 +110,7 @@ Phase 1 위험 관리: 각 작업 후 브라우저에서 회귀 체크리스트�
 
 | 단계 | 작업 | 난이도 | 위험도 | 완료 기준 |
 | --- | --- | --- | --- | --- |
-| **B0-1** | Supabase 프로젝트 3개(local/staging/prod, 서울 리전), `.env.example`, CI에 마이그레이션 검증 | 낮음 | 중간 | 비밀값이 저장소에 없음, `supabase db reset`으로 재현 |
+| **B0-1** | Supabase 프로젝트 3개(local/staging/prod, 서울 리전), `.env.example`, CI에 마이그레이션 검증 | 낮음 | 중간 | 비밀값이 저장소에 없음, `supabase db reset`으로 재현. **진행 (2026-12-07):** 로컬 프로젝트(`supabase/config.toml`, 쓰지 않는 Storage·Realtime·Edge·Analytics 끔), `.env.example`, `npm run db:*`, CI `db` 작업(`db reset` + pgTAP, CLI 2.75.0 고정) 완료. 원격 프로젝트 2개(staging·production, 서울 리전) 생성은 사람이 한다 |
 | **B0-2** | 공통 기반 마이그레이션: 기본 권한 회수(`alter default privileges`)와 `private` 스키마, `profiles`·`profile_roles`·가입 트리거(`on_auth_user_created`), `people`·`life_events`와 버전 테이블(`person_versions`, `life_event_versions`), 나이 계산 함수·테이블별 트리거, `ingestion_writer` DB 역할, `audit_log` | 중간 | **높음** | 생년월일 변경 시 공개 버전 나이 재계산, 클라이언트가 특권 열(`kind`, `owner_profile_id`, `draft_status`, `published_version_id`, `age_*`, `deleted_at`)을 쓰지 못함 |
 | **B0-3** | 본인 행 RLS + 열 단위 GRANT + 공개 읽기 함수(`public_person`, `person_timeline`)·특권 함수(승인·반려·철회·역할 부여) + pgTAP 정책 테스트 | **높음** | **높음** | `DATABASE.md` 7.6절 중 공개·검토·권한 상승 사례 전부 통과 |
 | **B1** | 나이 축·사건 유형·분류 어휘(v1) 확정, 정답셋: 인물 10~20명을 사람이 직접 구조화 | 중간 | 중간 | 어휘 문서 승인, 정답셋이 `ingestion/eval/`에 있음, 저작권 검토된 자료 목록. **진행 (2026-12-06):** 어휘 초안 `docs/TAXONOMY.md`·`ingestion/taxonomy/v1.json` (승인 대기), 정답셋 형식·작성 규칙·형식 검사·허구 예시 완료. 정답셋 내용과 자료 목록은 사람이 작성 |

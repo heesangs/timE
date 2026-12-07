@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+# 비밀값: .env.example만 커밋한다 (AGENTS.md 1절 6)
+.env
+.env.*
+!.env.example
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

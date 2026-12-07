@@ -11,6 +11,19 @@ npm test        # 계산 함수 테스트 (Vitest)
 npm run build   # 정적 빌드 (dist/)
 ```
 
+### 로컬 DB (Supabase)
+
+아직 앱은 DB를 쓰지 않는다. 마이그레이션과 정책 테스트를 확인할 때만 필요하다. Docker와 [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started)가 있어야 한다.
+
+```bash
+npm run db:start   # 로컬 Supabase 시작 (처음에는 이미지 내려받기에 몇 분 걸림)
+npm run db:reset   # supabase/migrations를 빈 DB에 처음부터 적용
+npm run db:test    # supabase/tests의 pgTAP 테스트
+npm run db:stop    # 멈추기
+```
+
+원격 프로젝트(staging·production)에는 에이전트가 연결하거나 적용하지 않는다. 마이그레이션 적용은 사람이 한다 (`AGENTS.md` 5절).
+
 ## 구조
 
 - `src/lib/lifeClock.ts` — 나이 ↔ 분 ↔ 각도 변환, 과거/미래 판정, Delta, 라벨 (순수 함수)
