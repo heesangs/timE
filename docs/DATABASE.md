@@ -507,7 +507,11 @@ erDiagram
 | `claims`·출처 원본 읽기 | ❌ | ✅ | ✅ | ❌ | insert만 |
 
 - admin도 다른 사용자의 개인 기록을 읽지 않는다. 고객지원 때문에 접근이 필요해지면, 사용자 동의와 감사 기록이 남는 별도 절차를 만든다(지금은 없음).
-- **자기 승인:** 1인 운영 초기에는 같은 사람이 editor와 reviewer를 함께 가질 수 있다. 살아 있는 인물의 사건은 작성자와 승인자가 달라야 한다는 규칙을 둘지는 열린 결정이다 (ROADMAP D12). 정한 뒤 `review_approve` 안에서 검사한다.
+- **자기 승인 (D12, ADR-017) [사실, B0-3]:** 1인 운영 초기에는 같은 사람이 editor와 reviewer를 함께 가질 수 있다. 승인자가 작성자(`author_profile_id`)나 마지막 편집자(`last_editor_profile_id`)와 같으면 자기 승인이다. `review_approve`는 다음처럼 판단한다.
+  - **살아 있는 인물**과 그 사건, **민감 사건**(`sensitive = true`)은 자기 승인을 거부한다.
+  - 그 밖에는 자기 승인을 허용하고, 감사 기록 `detail.self_approval = true`로 남긴다.
+  - **살아 있는 인물 판정** (`private.is_living`): 사망일이 없고, 출생일을 모르거나 출생 구간의 끝(정확도 반영)이 서울 날짜로 120년 안이면 살아 있다고 본다.
+  - 한계: "마지막 편집자" 기준이다. 여러 사람이 고친 경우 "참여한 모든 사람"으로 넓히는 일은 B2-3에서 한다.
 
 ### 6.3 공개 범위
 
@@ -582,6 +586,15 @@ create policy events_upd on public.life_events for update
   using (private.can_edit_person(person_id)) with check (private.can_edit_person(person_id));
 ```
 
+**[사실, B0-3]** `supabase/migrations/20261207130100_client_access.sql`. 위 예시와의 차이는 다음과 같다.
+- `life_events` insert·update 열에 `sensitive`(민감 사건 표시)가 더 있다.
+- `profiles`는 본인 행만 select·update한다(`profiles_select_own`, `profiles_update_own`).
+- 정책 이름: `people_select_editable`, `people_update_editable`, `events_select_editable`, `events_insert_editable`, `events_update_editable`. 모두 `to authenticated`이고, anon 대상 정책은 없다.
+- `event_choices`는 B2에서 만든다.
+- 클라이언트는 `id`를 넣을 수 없다(DB가 만든다). `people` insert 권한은 없다. 공개 인물은 `create_public_person`으로, self는 3-2의 `create_self_person`으로 만든다.
+- `private.can_edit_person`은 RLS 정책이 쓰므로 `authenticated`에게 `EXECUTE`만 준다.
+- reviewer는 editor가 아니면 작업본 테이블을 직접 읽지 않는다. 검토 대기열 조회는 B2-3 검토 도구에서 만든다.
+
 - **편집자는 `kind <> 'self'`인 Person에만 접근한다.** 다른 사용자의 개인 기록은 편집자, 검토자, 관리자 모두 직접 읽거나 쓸 수 없다.
 - select 정책에는 `deleted_at` 조건이 없다. 그래서 소유자는 휴지통의 행도 읽을 수 있다(7.3절 휴지통). 다른 사람에게는 어차피 직접 조회 권한이 없다.
 - `claims`, `source_documents`, `extraction_runs`, `event_terms`, `person_terms`, `*_versions`, `event_embeddings`, `user_embeddings`, `profile_roles`, `audit_log`: `anon`·`authenticated`에게 **아무 권한도 주지 않는다.** editor·reviewer의 작업은 7.3절 함수나 편집자 도구(Edge Function, 역할 확인 후 `service_role`)로 한다.
@@ -603,6 +616,28 @@ create policy events_upd on public.life_events for update
 | `soft_delete_event(id)`, `restore_event(id)` | 소유자, 또는 공개 인물이면 editor | `deleted_at` 설정·해제, 기록. 30일이 지나면 복구 불가 |
 | `admin_grant_role`, `admin_revoke_role`, `claim_creator` | authenticated + 함수 안에서 `admin` 확인 | `profile_roles`·소유 연결 변경, 기록. 자기 자신에게 역할을 줄 수 없다 |
 
+**[사실, B0-3]** 마이그레이션은 `20261207130200_public_read.sql`, `…130300_review_functions.sql`, `…130400_trash_functions.sql`, `…130500_role_admin.sql`이다.
+- 만든 함수: `create_public_person`, `public_person`, `person_timeline(person_id, age_from, age_to)`, `review_approve(target, id)`, `review_reject(target, id, reason)`, `mark_disputed(target, id, reason)`, `unpublish(target, id)`, `soft_delete_event`, `restore_event`, `admin_grant_role`, `admin_revoke_role`.
+  - `target`은 `'person'` 또는 `'event'`다.
+  - 반려·정정 요청 사유는 필수이고 500자 이하다.
+- 나중에 만드는 함수: `create_self_person`(3-2), `same_age_*`(B3), `event_sources`(B2-1), `search_similar`(B3), `claim_creator`(크리에이터 기능).
+- `review_approve`가 만드는 사건 버전의 나이는 그 인물의 **공개 버전** 생년월일로 계산한다(없으면 null). 인물을 승인할 때 생년월일이 바뀌었으면 `recompute_published_ages`를 부른다.
+- `review_reject`는 공개 버전을 유지한다. 반려되는 것은 수정분이다.
+- `mark_disputed`와 공개 인물의 `unpublish`는 `published_version_id = null`로 이전 승인본도 즉시 숨긴다.
+- self의 `unpublish`는 소유자만 할 수 있고, `visibility = 'private'`로 숨긴다. self는 저장할 때마다 공개 버전이 다시 생기기 때문이다.
+- `restore_event`는 30일 안에만 된다. self는 새 공개 버전을 만들고, 공개 인물 사건은 `in_review`로 되돌린다.
+- 남의 사건을 지우거나 복구하려 하면 "없음"(`P0002`)으로 답한다. 있는지조차 알려주지 않는다.
+- 오류 코드:
+
+  | 코드 | 뜻 |
+  | --- | --- |
+  | `42501` | 권한 없음 (D12 거부 포함) |
+  | `P0002` | 대상 없음 |
+  | `22023` | 잘못된 인자 |
+  | `55000` | 지금 상태에서 할 수 없음 |
+
+- 모든 특권 작업은 `private.audit`로 `audit_log`에 남는다. 행위자는 `auth.uid()`다.
+
 - 각 함수는 `revoke all ... from public` 뒤에 위 표의 역할에만 `grant execute`한다.
 - 특권 함수는 **자기 권한 하나만** 확인한다. 예: `review_approve`는 reviewer인지만 보고, 역할 변경은 할 수 없다.
 
@@ -610,7 +645,12 @@ create policy events_upd on public.life_events for update
 
 공통 보호 트리거는 두지 않는다. 보호는 열 단위 GRANT가 맡고, 트리거는 값을 채우거나 상태를 바꾸는 일만 한다. 테이블마다 따로 만들어, 다른 테이블에 없는 `NEW` 필드를 참조하지 않는다.
 
-**[사실, B0-2]** `supabase/migrations/20261207120400_event_triggers.sql`. 같은 시점의 트리거는 이름순으로 실행된다.
+**[사실, B0-2·B0-3]** `supabase/migrations/20261207120400_event_triggers.sql`. B0-3의 `20261207130000_editor_tracking.sql`이 `*_before_insert`·`*_before_update` 함수를 `create or replace`로 바꿨다. 바뀐 점은 다음과 같다.
+- `last_editor_profile_id`(마지막 편집자)를 채운다. insert 때와 내용 열이 바뀔 때 `auth.uid()`가 들어가고, 수집 워커가 넣은 행이면 null이다.
+- `life_events.sensitive`도 내용 열로 본다. 이 열이 바뀌면 다시 검토를 받는다.
+- 수집 워커가 넣은 사건은 `sensitive = false`로 고정한다.
+
+같은 시점의 트리거는 이름순으로 실행된다.
 
 | 트리거 | 테이블·시점 | 하는 일 |
 | --- | --- | --- |
@@ -639,27 +679,35 @@ create policy events_upd on public.life_events for update
 
 ### 7.6 정책 테스트 (pgTAP, B0·Phase 3 완료 기준)
 
+**[사실, B0-3]** `supabase/tests/010`~`090`에서 검사한다. [x]는 지금 통과하는 항목이다. 아직 없는 테이블·기능(`claims`, 임베딩, 검색·추천·집계, `event_sources`, 공유)에 걸린 항목은 그 기능을 만들 때 완료한다.
+- `010`: 클라이언트 권한이 정확히 정해진 것만인지
+- `050`: 직접 접근
+- `060`: 공개 조건 6개
+- `070`: 검토와 D12
+- `080`: 휴지통
+- `090`: 역할 부여
+
 권한
-- [ ] anon·authenticated는 `people`, `life_events`에서 남의 행을 직접 select할 수 없다 (공개 행 포함)
-- [ ] editor·reviewer·admin은 다른 사용자의 self Person·사건을 직접 읽거나 쓸 수 없다
-- [ ] 가입할 때 역할을 지정할 수 없고, `profiles`를 insert할 수 없다
-- [ ] editor는 자기에게 역할을 줄 수 없고, admin은 자기 자신에게 역할을 줄 수 없다
-- [ ] 클라이언트는 `kind`, `owner_profile_id`, `author_profile_id`, `draft_status`, `published_version_id`, `age_min/max`, `deleted_at`을 바꿀 수 없다
-- [ ] `ingestion_writer`는 `draft_status`·`published_version_id`를 지정할 수 없고, 사용자 테이블을 읽을 수 없다
+- [x] anon·authenticated는 `people`, `life_events`에서 남의 행을 직접 select할 수 없다 (공개 행 포함)
+- [x] editor·reviewer·admin은 다른 사용자의 self Person·사건을 직접 읽거나 쓸 수 없다
+- [x] 가입할 때 역할을 지정할 수 없고, `profiles`를 insert할 수 없다
+- [x] editor는 자기에게 역할을 줄 수 없고, admin은 자기 자신에게 역할을 줄 수 없다
+- [x] 클라이언트는 `kind`, `owner_profile_id`, `author_profile_id`, `draft_status`, `published_version_id`, `age_min/max`, `deleted_at`을 바꿀 수 없다
+- [x] `ingestion_writer`는 `draft_status`·`published_version_id`를 지정할 수 없고, 사용자 테이블을 읽을 수 없다
 - [ ] `claims`, `*_versions`, `event_embeddings`, `user_embeddings`, `profile_roles`, `audit_log`는 클라이언트가 직접 읽을 수 없다
-- [ ] 직접 DELETE할 수 없다
+- [x] 직접 DELETE할 수 없다
 
 공개와 검토
-- [ ] 공개 함수는 공개 조건 6개 중 하나라도 어긋나면 결과를 내지 않는다 (조건별 사례 6개)
-- [ ] 승인된 사건의 내용을 고치면 `in_review`가 되고, 승인 전까지 **이전 승인본이 그대로** 보인다
+- [x] 공개 함수는 공개 조건 6개 중 하나라도 어긋나면 결과를 내지 않는다 (조건별 사례 6개)
+- [x] 승인된 사건의 내용을 고치면 `in_review`가 되고, 승인 전까지 **이전 승인본이 그대로** 보인다
 - [ ] 공개 철회·삭제·정정 요청 직후 이전 승인본도 공개 함수, 검색, 추천, 나이별 개수에서 즉시 사라진다
-- [ ] 인증된 크리에이터가 넣은 사건은 `in_review`로 시작하고, 승인 전에는 공개되지 않는다
+- [x] 인증된 크리에이터가 넣은 사건은 `in_review`로 시작하고, 승인 전에는 공개되지 않는다
 - [ ] 일반 사용자와 anon이 `event_sources`로 공개 사건의 출처를 읽을 수 있고, 내부 열(신뢰도·모델)은 나오지 않는다
-- [ ] 공개된 self 시계에서 생년월일 전체와 `owner_profile_id`가 나오지 않고, 나이는 정수다
+- [x] 공개된 self 시계에서 생년월일 전체와 `owner_profile_id`가 나오지 않고, 나이는 정수다
 
 나이와 삭제
-- [ ] 생년월일을 바꾸면 날짜 기준 작업본 사건의 나이가 다시 계산된다
-- [ ] 소유자는 휴지통에서 30일 안에 복구할 수 있고, 다른 사람은 복구할 수 없다
+- [x] 생년월일을 바꾸면 날짜 기준 작업본 사건의 나이가 다시 계산된다
+- [x] 소유자는 휴지통에서 30일 안에 복구할 수 있고, 다른 사람은 복구할 수 없다
 - [ ] (Phase 3) public Person의 `shared` 사건은 공유받지 않은 사람과 anon에게 보이지 않는다
 
 ---

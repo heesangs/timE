@@ -31,9 +31,10 @@ select throws_ok(
   $$ insert into public.profile_roles (profile_id, role) values ('00000000-0000-0000-0000-0000000000a1', 'admin') $$,
   '42501', null, 'authenticated는 자기 역할을 넣을 수 없다'
 );
-select throws_ok(
-  $$ select * from public.profiles $$,
-  '42501', null, 'B0-2에서는 authenticated가 profiles를 직접 읽을 수 없다 (B0-3에서 본인 행만 연다)'
+select is(
+  (select array_agg(id) from public.profiles),
+  array['00000000-0000-0000-0000-0000000000a1']::uuid[],
+  'authenticated는 profiles에서 본인 행만 읽는다 (B0-3)'
 );
 
 reset role;
