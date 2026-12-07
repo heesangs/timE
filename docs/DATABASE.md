@@ -177,12 +177,25 @@ grant execute on function public.same_age_events(numeric, int) to anon, authenti
 
 공개 버전을 만들 때 선택 정보도 `life_event_versions.choice_snapshot`에 함께 고정한다.
 
+**[사실, B2-1]** `supabase/migrations/20261207140100_taxonomy_choices.sql`.
+- `options` CHECK: `{label: 문자열, chosen: 불리언}` 1~10개다. `rationale`·`outcome`은 1000자 이하다.
+- self가 아닌 Person의 `choice`·`turning_point` 사건에만 단다. self는 `42501`, 다른 유형은 `22023`으로 막는다. 사용자 기록에 선택을 다는 일은 D8 뒤로 미룬다.
+- 사건을 고칠 수 있는 사람(소유자, 또는 self가 아닌 Person의 editor)이 직접 읽고 넣고 고친다(7.2절). 지우기 권한은 없다.
+- 선택이 바뀌면 사건을 `in_review`로 되돌리고 마지막 편집자를 기록한다. 단 `ai_extracted`는 그대로 둔다.
+- `review_approve`는 사건 유형이 `choice`·`turning_point`일 때만 선택을 고정한다.
+
 ### 4.3 가치관·고민·성향·주제 (`taxonomy_terms`)
 
 - `facet`: `value`(가치관) · `concern`(고민) · `trait`(성향) · `theme`(경험 주제) · `interest`(관심사)
 - v1 목록과 연결 규칙(사건당 최대 3개, 인물 분류어는 근거 사건 2개 이상)은 `docs/TAXONOMY.md`, 시드 원본은 `ingestion/taxonomy/v1.json`이다.
 - 계층 구조(`parent_id`)와 버전을 가진 **통제 어휘**다. 자유 태그는 AI 매칭을 흩뜨리므로 쓰지 않는다. 새 어휘는 reviewer가 승인해서 추가한다.
 - 연결: `event_terms(event_id, term_id, weight, claim_id)`, `person_terms(person_id, term_id, weight, claim_id)`. 인물의 가치관은 반드시 근거 사건이나 근거 claim에 연결한다. 공개 버전에는 승인 시점의 연결을 `terms_snapshot`으로 고정한다.
+- **[사실, B2-1]** `taxonomy_terms`는 테이블만 있다. 어휘는 v1 승인 뒤 시드 마이그레이션으로 넣는다.
+  - `event_terms`는 사건당 3개까지다(트리거, `23514`). 근거 claim은 같은 사건의 것이어야 한다.
+  - `person_terms`의 근거는 그 인물이나 그 인물 사건의 claim이어야 한다. "근거 사건 2개 이상" 규칙은 검토 체크리스트로 확인한다.
+  - 둘 다 self에는 달 수 없고, 클라이언트 권한이 없다(워커 insert, 편집자 도구).
+  - 연결이 바뀌면 부모를 `in_review`로 되돌린다(`ai_extracted`는 그대로).
+  - 스냅샷 모양은 `[{facet, slug, label, weight}]`이다. `person_versions`에도 `claim_ids`·`terms_snapshot`이 있다.
 
 ### 4.4 출처와 주장 (`source_documents`, `claims`)
 
@@ -193,6 +206,14 @@ grant execute on function public.same_age_events(numeric, int) to anon, authenti
   - 열: `subject_type`(person/event/choice/term_link), `subject_id`, `field`, `value jsonb`, `source_document_id`, `locator`(쪽·타임코드·문단), `excerpt`, `extracted_by`(`ai` | `human`), `extraction_run_id`, `confidence`, `status`, `reviewed_by`, `reviewed_at`
   - 서로 다른 자료가 다른 말을 하면 claim이 여러 개 생기고, reviewer가 하나를 채택한다(`status='verified'`, 나머지는 `superseded`).
 - `extraction_runs`: `model`, `prompt_version`, `source_document_id`, `status`, `cost`, `stats jsonb`, `started_at`. 같은 자료를 다른 모델·프롬프트로 다시 추출해 비교할 수 있게 한다.
+- **[사실, B2-1]** `supabase/migrations/20261207140000_sources_claims.sql`. 위 설계와 다른 점은 다음과 같다.
+  - **claim 대상:** 다형 `subject_type/subject_id` 대신 `person_id`·`event_id` 중 정확히 하나를 FK로 둔다(무결성, cascade). 선택·분류어의 근거도 사건 claim이고 `field`로 구분한다(`choice.options`, `choice.rationale`, `term` 등).
+  - **claim은 바꿀 수 없다:** 공개 버전이 claim id로 근거를 가리키므로, 만든 뒤에는 내용 열을 바꿀 수 없다(`55000`). 상태·검토 열만 바뀐다. 고칠 일이 있으면 새 claim을 만들고 이전 것을 `superseded`로 둔다.
+  - **출처 종류(`source_type`):** 1차 자료 `autobiography`·`letter`·`interview`·`speech`·`official_record`·`official_profile`·`creator_content`, 2차 자료 `biography`·`article`·`research`, 위키류 `reference`, 그 밖 `other` (작성 가이드 1.5절).
+  - **값 제한:** 인용은 1~300자다. URL은 http(s)만 쓴다. AI claim에는 `extraction_run_id`가 있어야 한다. 원문 열은 두지 않는다.
+  - **`extraction_runs`:** `taxonomy_version`과 `cost_usd`가 있다. 워커가 읽지 않고도 쓰도록 실행이 끝난 뒤 한 번만 넣는다(`finished_at` 필수).
+  - **`source_documents.content_hash`:** unique다. 같은 자료를 다시 처리하지 않기 위해서다.
+  - **승인할 때:** `review_approve`가 그때 `status='verified'`인 claim만 버전의 `claim_ids`에 고정한다. 근거 채택 함수와 "근거 없는 사건 승인 불가"는 B2-3에서 만든다.
 - **공개 범위:** 이 세 테이블은 `anon`·`authenticated`에게 SELECT 권한이 없다(7.2절). 화면에 보여줄 출처는 **`security definer` 함수 `public.event_sources(event_id)`**로만 내보낸다. 이 함수는:
   - 사건이 공개 조건(3.3절)을 만족할 때만 결과를 돌려준다.
   - 공개 버전을 승인할 때 채택된 claim(`life_event_versions.claim_ids`)의 출처 제목·URL·종류와 짧은 인용만 반환한다.
@@ -590,7 +611,7 @@ create policy events_upd on public.life_events for update
 - `life_events` insert·update 열에 `sensitive`(민감 사건 표시)가 더 있다.
 - `profiles`는 본인 행만 select·update한다(`profiles_select_own`, `profiles_update_own`).
 - 정책 이름: `people_select_editable`, `people_update_editable`, `events_select_editable`, `events_insert_editable`, `events_update_editable`. 모두 `to authenticated`이고, anon 대상 정책은 없다.
-- `event_choices`는 B2에서 만든다.
+- `event_choices`(B2-1): `private.can_edit_event`(사건을 고칠 수 있고 self가 아님)로 select·insert·update한다. insert 열은 `event_id, options, rationale, outcome`, update 열은 `options, rationale, outcome`이다. 정책 이름은 `event_choices_select_editable`, `event_choices_insert_editable`, `event_choices_update_editable`이다.
 - 클라이언트는 `id`를 넣을 수 없다(DB가 만든다). `people` insert 권한은 없다. 공개 인물은 `create_public_person`으로, self는 3-2의 `create_self_person`으로 만든다.
 - `private.can_edit_person`은 RLS 정책이 쓰므로 `authenticated`에게 `EXECUTE`만 준다.
 - reviewer는 editor가 아니면 작업본 테이블을 직접 읽지 않는다. 검토 대기열 조회는 B2-3 검토 도구에서 만든다.
@@ -620,7 +641,11 @@ create policy events_upd on public.life_events for update
 - 만든 함수: `create_public_person`, `public_person`, `person_timeline(person_id, age_from, age_to)`, `review_approve(target, id)`, `review_reject(target, id, reason)`, `mark_disputed(target, id, reason)`, `unpublish(target, id)`, `soft_delete_event`, `restore_event`, `admin_grant_role`, `admin_revoke_role`.
   - `target`은 `'person'` 또는 `'event'`다.
   - 반려·정정 요청 사유는 필수이고 500자 이하다.
-- 나중에 만드는 함수: `create_self_person`(3-2), `same_age_*`(B3), `event_sources`(B2-1), `search_similar`(B3), `claim_creator`(크리에이터 기능).
+- 나중에 만드는 함수: `create_self_person`(3-2), `same_age_*`(B3), `search_similar`(B3), `claim_creator`(크리에이터 기능), 근거 채택·편집자 쓰기(B2-3).
+- **[사실, B2-1]** `event_sources(event_id)`(`20261207140300_event_sources.sql`)는 anon·authenticated가 실행할 수 있다.
+  - 공개 조건을 만족하는 사건만 다룬다. 공개 버전의 `claim_ids` 순서대로 `source_type, title, author, url, published_on, excerpt`를 돌려준다.
+  - 승인 뒤 `rejected`로 바뀐 claim은 바로 뺀다.
+  - `review_approve`는 `20261207140200_version_snapshots.sql`에서 `create or replace`로 바꿨다. 근거·선택·분류어를 스냅샷하고, 감사 기록에 claim 개수를 남긴다.
 - `review_approve`가 만드는 사건 버전의 나이는 그 인물의 **공개 버전** 생년월일로 계산한다(없으면 null). 인물을 승인할 때 생년월일이 바뀌었으면 `recompute_published_ages`를 부른다.
 - `review_reject`는 공개 버전을 유지한다. 반려되는 것은 수정분이다.
 - `mark_disputed`와 공개 인물의 `unpublish`는 `published_version_id = null`로 이전 승인본도 즉시 숨긴다.
@@ -679,13 +704,16 @@ create policy events_upd on public.life_events for update
 
 ### 7.6 정책 테스트 (pgTAP, B0·Phase 3 완료 기준)
 
-**[사실, B0-3]** `supabase/tests/010`~`090`에서 검사한다. [x]는 지금 통과하는 항목이다. 아직 없는 테이블·기능(`claims`, 임베딩, 검색·추천·집계, `event_sources`, 공유)에 걸린 항목은 그 기능을 만들 때 완료한다.
+**[사실, B0-3·B2-1]** `supabase/tests/010`~`120`에서 검사한다. [x]는 지금 통과하는 항목이다. 아직 없는 테이블·기능(임베딩, 검색·추천·집계, 공유)에 걸린 항목은 그 기능을 만들 때 완료한다.
 - `010`: 클라이언트 권한이 정확히 정해진 것만인지
 - `050`: 직접 접근
 - `060`: 공개 조건 6개
 - `070`: 검토와 D12
 - `080`: 휴지통
 - `090`: 역할 부여
+- `100`: 출처·근거 원본 테이블 직접 접근 불가, 근거 제약·불변
+- `110`: 선택·분류어 쓰기 범위와 재검토
+- `120`: 승인 스냅샷과 `event_sources`
 
 권한
 - [x] anon·authenticated는 `people`, `life_events`에서 남의 행을 직접 select할 수 없다 (공개 행 포함)
@@ -694,7 +722,8 @@ create policy events_upd on public.life_events for update
 - [x] editor는 자기에게 역할을 줄 수 없고, admin은 자기 자신에게 역할을 줄 수 없다
 - [x] 클라이언트는 `kind`, `owner_profile_id`, `author_profile_id`, `draft_status`, `published_version_id`, `age_min/max`, `deleted_at`을 바꿀 수 없다
 - [x] `ingestion_writer`는 `draft_status`·`published_version_id`를 지정할 수 없고, 사용자 테이블을 읽을 수 없다
-- [ ] `claims`, `*_versions`, `event_embeddings`, `user_embeddings`, `profile_roles`, `audit_log`는 클라이언트가 직접 읽을 수 없다
+- [x] `claims`, `source_documents`, `extraction_runs`, `taxonomy_terms`, `event_terms`, `person_terms`, `*_versions`, `profile_roles`, `audit_log`는 클라이언트가 직접 읽을 수 없다 (editor·reviewer·admin 포함)
+- [ ] `event_embeddings`, `user_embeddings`는 클라이언트가 직접 읽을 수 없다
 - [x] 직접 DELETE할 수 없다
 
 공개와 검토
@@ -702,7 +731,7 @@ create policy events_upd on public.life_events for update
 - [x] 승인된 사건의 내용을 고치면 `in_review`가 되고, 승인 전까지 **이전 승인본이 그대로** 보인다
 - [ ] 공개 철회·삭제·정정 요청 직후 이전 승인본도 공개 함수, 검색, 추천, 나이별 개수에서 즉시 사라진다
 - [x] 인증된 크리에이터가 넣은 사건은 `in_review`로 시작하고, 승인 전에는 공개되지 않는다
-- [ ] 일반 사용자와 anon이 `event_sources`로 공개 사건의 출처를 읽을 수 있고, 내부 열(신뢰도·모델)은 나오지 않는다
+- [x] 일반 사용자와 anon이 `event_sources`로 공개 사건의 출처를 읽을 수 있고, 내부 열(신뢰도·모델)은 나오지 않는다
 - [x] 공개된 self 시계에서 생년월일 전체와 `owner_profile_id`가 나오지 않고, 나이는 정수다
 
 나이와 삭제
@@ -748,6 +777,8 @@ create index events_draft_queue  on public.life_events (draft_status)
   where draft_status in ('ai_extracted', 'in_review', 'disputed');
 create index event_terms_term    on public.event_terms (term_id, event_id);
 create index claims_subject      on public.claims (subject_type, subject_id);
+-- [사실, B2-1] claims는 대상 FK가 둘이라 claims_event(event_id)·claims_person(person_id) 부분 인덱스와 claims_source를 쓴다.
+-- person_terms_term(term_id, person_id), extraction_runs_source, source_documents_content_hash(unique)도 있다.
 create index event_embeddings_hnsw on public.event_embeddings using hnsw (embedding vector_cosine_ops);
 ```
 

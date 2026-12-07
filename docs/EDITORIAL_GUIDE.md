@@ -40,6 +40,10 @@
 | 위키류·요약 사이트 | 백과 사전형 위키, 블로그 정리 | **단독 근거로 쓰지 않는다.** 원 출처를 찾는 길잡이로만 |
 
 - 출처 종류는 `source_documents.source_type`에 남긴다. 검토자가 무게를 판단하는 기준이 된다.
+  - 1차 자료: `autobiography`(자서전·회고록), `letter`, `interview`, `speech`, `official_record`, `official_profile`, `creator_content`(본인이 만든 콘텐츠)
+  - 2차 자료: `biography`, `article`, `research`
+  - 위키류: `reference`
+  - 그 밖: `other`
 
 ---
 
