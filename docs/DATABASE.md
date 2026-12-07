@@ -247,6 +247,9 @@ grant execute on function public.same_age_events(numeric, int) to anon, authenti
 - 감사 이력에서 "마지막 verified"를 찾는 방식은 쓰지 않는다. 공개 여부는 언제나 `published_version_id` 하나로 판단한다.
 - **수집 파이프라인**(`ingestion_writer`)이 넣은 행은 `draft_status='ai_extracted'`, `published_version_id=null`로 시작한다. 파이프라인은 승인 함수를 실행할 권한이 없다.
 - **검토는 production DB 안에서 한다.** 공개 함수는 공개 버전만 읽으므로 검토 전 데이터는 밖으로 나가지 않는다. staging은 파이프라인·프롬프트를 시험하고 품질을 재는 용도이며, staging 데이터를 production으로 옮기지 않는다.
+- **[사실, B2-3 B] 검토 대기열과 위험도:** `review_queue`가 검토를 기다리는 공개 인물·사건을 **초록 먼저, 오래된 순**으로 돌려준다(위험이 낮은 것부터 공개). 위험도(`private.review_risk`)는 이유가 하나라도 있으면 빨강이다: 살아 있는 인물(`living`), 민감 사건(`sensitive`), 정정 요청 중(`disputed`), 선택의 이유·결과(`interpretation`), 처리 안 된 도우미 표시(`open_flags`), 평가 표현(`evaluative_wording`). 빨강은 사람이 하나씩 보고, 초록은 표본을 통과시킨 뒤 `review_approve_green`으로 한꺼번에 승인한다(7.3절). 일괄 승인도 사건마다 `review_approve`를 부르므로 D12·근거 필수 검사가 그대로 걸린다.
+- **[사실, B2-3 B] AI 검토 도우미:** 도우미는 `review_flags`에 표시만 넣는다(인용을 원문에서 못 찾음, 나이 불일치, 평가 표현, 민감 정보). 워커(`ingestion_writer`)는 insert만 할 수 있고 `produced_by='ai'`로 고정된다. 표시는 reviewer가 `resolve_review_flag`로 처리(`fixed`·`dismissed`)한다. 승인·근거 채택은 사람만 한다 (ADR-019).
+- **[사실, B2-3 B] 추출 상한:** 검토 대기 중(`ai_extracted`·`in_review`)이고 지워지지 않은 공개 인물 사건이 상한(`private.review_settings.extraction_cap`, 처음 100) 이상이면 워커는 `people`·`life_events`에 새 행을 넣을 수 없다(`55000`). 워커는 실행 전에 `ingestion_capacity()`로 확인한다. 사람(editor)이 쓰는 것은 막지 않는다. 상한은 admin이 `admin_set_extraction_cap`으로 바꾼다.
 - **사용자 본인 기록(self)**은 검토 대상이 아니다. 저장할 때마다 트리거가 새 버전을 만들고 `published_version_id`를 자동으로 옮긴다. 이렇게 하면 공개 조건(3.3절)을 self와 인물 모두에 똑같이 적용할 수 있다. self의 기본 `visibility`는 `private`다.
 
 ### 4.6 검색용 임베딩 (`pgvector`)
@@ -625,7 +628,7 @@ create policy events_upd on public.life_events for update
 - `event_choices`(B2-1): `private.can_edit_event`(사건을 고칠 수 있고 self가 아님)로 select·insert·update한다. insert 열은 `event_id, options, rationale, outcome`, update 열은 `options, rationale, outcome`이다. 정책 이름은 `event_choices_select_editable`, `event_choices_insert_editable`, `event_choices_update_editable`이다.
 - 클라이언트는 `id`를 넣을 수 없다(DB가 만든다). `people` insert 권한은 없다. 공개 인물은 `create_public_person`으로, self는 3-2의 `create_self_person`으로 만든다.
 - `private.can_edit_person`은 RLS 정책이 쓰므로 `authenticated`에게 `EXECUTE`만 준다.
-- reviewer는 editor가 아니면 작업본 테이블을 직접 읽지 않는다. 검토 대기열 조회는 B2-3 검토 도구에서 만든다.
+- reviewer는 editor가 아니면 작업본 테이블을 직접 읽지 않는다. **[사실, B2-3 B]** 대신 반환 모양이 고정된 `review_queue`·`review_item`으로 읽는다. RLS는 넓히지 않았다.
 
 - **편집자는 `kind <> 'self'`인 Person에만 접근한다.** 다른 사용자의 개인 기록은 편집자, 검토자, 관리자 모두 직접 읽거나 쓸 수 없다.
 - select 정책에는 `deleted_at` 조건이 없다. 그래서 소유자는 휴지통의 행도 읽을 수 있다(7.3절 휴지통). 다른 사람에게는 어차피 직접 조회 권한이 없다.
@@ -652,11 +655,19 @@ create policy events_upd on public.life_events for update
 - 만든 함수: `create_public_person`, `public_person`, `person_timeline(person_id, age_from, age_to)`, `review_approve(target, id)`, `review_reject(target, id, reason)`, `mark_disputed(target, id, reason)`, `unpublish(target, id)`, `soft_delete_event`, `restore_event`, `admin_grant_role`, `admin_revoke_role`.
   - `target`은 `'person'` 또는 `'event'`다.
   - 반려·정정 요청 사유는 필수이고 500자 이하다.
-- 나중에 만드는 함수: `create_self_person`(3-2), `same_age_*`(B3), `search_similar`(B3), `claim_creator`(크리에이터 기능), 검토 대기열·위험도·표본·추출 상한(B2-3 B).
+- 나중에 만드는 함수: `create_self_person`(3-2), `same_age_*`(B3), `search_similar`(B3), `claim_creator`(크리에이터 기능).
 - **[사실, B2-3]** 새 함수는 `review_claim`, `add_source_document`, `add_claim`, `set_event_terms`, `set_person_terms`, `my_review_feedback`이다.
   - `review_approve`는 근거 필수, 참여자 기준 D12, 정정 요청 제3자 규칙을 검사한다. 검사 순서는 역할, 대상, 상태, D12, 정정 요청, 근거다.
   - `unpublish(target, id, reason)`: 공개 인물을 철회할 때는 사유가 필수(1~500자)이고, 감사 기록에 남는다.
   - `my_review_feedback()`: 내가 작성자이거나 참여자인 공개 인물 작업본에 대한 반려·정정 요청 사유를 돌려준다. 검토자는 내보내지 않는다.
+- **[사실, B2-3 B]** `20261207160000_review_flags.sql`~`…160300_extraction_cap.sql`. 모두 authenticated에게 실행 권한을 주고 함수 안에서 역할을 확인한다. `ingestion_capacity`만 `ingestion_writer` 전용이다.
+  - `review_queue(risk, limit)` (reviewer): 대상 종류·id, 인물, 제목, 상태, 위험도와 이유, 근거 수(제안·채택), 빠진 근거, 열린 표시 수, 내가 승인할 수 있는지(`can_approve`), 만든 시각. 작성자·편집자 id는 내보내지 않는다.
+  - `review_item(target, id)` (reviewer): 작업본, 직전 공개 버전, 근거(위치·출처·상태), 선택, 분류어, 표시, 위험도를 키가 고정된 jsonb 하나로. self는 `P0002`.
+  - `resolve_review_flag(flag, resolution)` (reviewer): `fixed`·`dismissed`, 감사 기록.
+  - `review_sample_start(person)` (reviewer): 그 인물의 초록 사건 가운데 내가 지금 승인할 수 있는 것(근거 갖춤) n개에서 `least(n, greatest(3, ceil(0.2n)))`개를 무작위로 뽑아, 채택된 근거와 출처를 돌려준다. 대상 사건마다 작업본 해시(`private.event_draft_hash`: 사건 열, 선택, 분류어, 근거와 상태, 생년월일)를 `review_samples`에 남긴다.
+  - `review_sample_finish(sample, passed, note)`: 표본을 뽑은 사람만, 한 번만. 실패에는 사유가 필수다.
+  - `review_approve_green(sample)`: 통과한 표본, 같은 reviewer, 24시간 안, 한 번만. 해시가 바뀌었거나 빨강이 된 사건, 승인 검사에 걸린 사건은 건너뛰고 나머지를 `review_approve`로 승인한다. 감사 기록 `review_approve_batch`(승인·건너뜀 수).
+  - `admin_set_extraction_cap(n)` (admin, 1~10000), `ingestion_capacity()` (워커: 대기 수, 상한, 멈춤 여부).
 - **[사실, B2-1]** `event_sources(event_id)`(`20261207140300_event_sources.sql`)는 anon·authenticated가 실행할 수 있다.
   - 공개 조건을 만족하는 사건만 다룬다. 공개 버전의 `claim_ids` 순서대로 `source_type, title, author, url, published_on, excerpt`를 돌려준다.
   - 승인 뒤 `rejected`로 바뀐 claim은 바로 뺀다.
@@ -719,7 +730,7 @@ create policy events_upd on public.life_events for update
 
 ### 7.6 정책 테스트 (pgTAP, B0·Phase 3 완료 기준)
 
-**[사실, B0-3·B2-1]** `supabase/tests/010`~`120`에서 검사한다. [x]는 지금 통과하는 항목이다. 아직 없는 테이블·기능(임베딩, 검색·추천·집계, 공유)에 걸린 항목은 그 기능을 만들 때 완료한다.
+**[사실, B0-3·B2-1·B2-3]** `supabase/tests/010`~`160`에서 검사한다. [x]는 지금 통과하는 항목이다. 아직 없는 테이블·기능(임베딩, 검색·추천·집계, 공유)에 걸린 항목은 그 기능을 만들 때 완료한다.
 - `010`: 클라이언트 권한이 정확히 정해진 것만인지
 - `050`: 직접 접근
 - `060`: 공개 조건 6개
@@ -730,6 +741,9 @@ create policy events_upd on public.life_events for update
 - `110`: 선택·분류어 쓰기 범위와 재검토
 - `120`: 승인 스냅샷과 `event_sources`
 - `130`: 근거 채택, 편집자 입력, 근거 필수, 참여자 기준 D12, 정정 요청 제3자, 철회 사유, 반려 사유 전달
+- `140`: 위험도 규칙별 사례, 대기열 정렬(초록 먼저)·필터, 검토 항목의 고정 키, 도우미 표시 insert·처리
+- `150`: 표본 크기(최소 3개 또는 20%), 실패·만료·다른 검토자·재사용 거부, 표본 뒤 바뀌거나 빨강이 된 사건 건너뜀, 일괄 승인 감사 기록
+- `160`: 추출 상한에서 워커 거부, editor 허용, admin만 변경, `ingestion_capacity`
 
 권한
 - [x] anon·authenticated는 `people`, `life_events`에서 남의 행을 직접 select할 수 없다 (공개 행 포함)
@@ -738,7 +752,8 @@ create policy events_upd on public.life_events for update
 - [x] editor는 자기에게 역할을 줄 수 없고, admin은 자기 자신에게 역할을 줄 수 없다
 - [x] 클라이언트는 `kind`, `owner_profile_id`, `author_profile_id`, `draft_status`, `published_version_id`, `age_min/max`, `deleted_at`을 바꿀 수 없다
 - [x] `ingestion_writer`는 `draft_status`·`published_version_id`를 지정할 수 없고, 사용자 테이블을 읽을 수 없다
-- [x] `claims`, `source_documents`, `extraction_runs`, `taxonomy_terms`, `event_terms`, `person_terms`, `*_versions`, `profile_roles`, `audit_log`는 클라이언트가 직접 읽을 수 없다 (editor·reviewer·admin 포함)
+- [x] `claims`, `source_documents`, `extraction_runs`, `taxonomy_terms`, `event_terms`, `person_terms`, `review_flags`, `review_samples`, `*_versions`, `profile_roles`, `audit_log`는 클라이언트가 직접 읽을 수 없다 (editor·reviewer·admin 포함)
+- [x] `ingestion_writer`는 승인·채택·표시 처리·표본 함수를 실행할 수 없다. 실행할 수 있는 public 함수는 `ingestion_capacity`뿐이다
 - [ ] `event_embeddings`, `user_embeddings`는 클라이언트가 직접 읽을 수 없다
 - [x] 직접 DELETE할 수 없다
 
