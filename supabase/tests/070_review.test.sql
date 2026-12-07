@@ -3,19 +3,38 @@
 begin;
 select plan(43);
 
+-- 승인에는 채택된 근거가 필요하다(B2-3). 인물의 생몰일과 그 인물 사건마다 채택된 근거를 넣는다(서버 권한).
+create function pg_temp.add_evidence(p_person uuid) returns void language plpgsql as $f$
+declare sid uuid;
+begin
+  insert into public.source_documents (source_type, title, license)
+  values ('official_record', '허구 연보 (테스트 근거)', 'fictional') returning id into sid;
+  insert into public.claims (person_id, field, source_document_id, excerpt, status)
+  select p.id, f, sid, '허구 근거', 'verified'
+  from public.people p cross join unnest(array['birth', 'death']) f
+  where p.id = p_person and ((f = 'birth' and p.birth_on is not null) or (f = 'death' and p.death_on is not null));
+  insert into public.claims (event_id, field, source_document_id, excerpt, status)
+  select e.id, f, sid, '허구 근거', 'verified'
+  from public.life_events e cross join unnest(array['time', 'choice.rationale', 'choice.outcome']) f
+  where e.person_id = p_person and (f = 'time' or e.event_type in ('choice', 'turning_point'));
+end;
+$f$;
+
 -- e: editor, r: reviewer, x: editor+reviewer(한 사람이 쓰고 승인하는 경우), u: 역할 없음, a: admin
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000007e1', 'e@example.test'),
   ('00000000-0000-0000-0000-0000000007f1', 'r@example.test'),
   ('00000000-0000-0000-0000-0000000007a1', 'x@example.test'),
   ('00000000-0000-0000-0000-0000000007b1', 'u@example.test'),
-  ('00000000-0000-0000-0000-0000000007c1', 'a@example.test');
+  ('00000000-0000-0000-0000-0000000007c1', 'a@example.test'),
+  ('00000000-0000-0000-0000-0000000007d1', 'r2@example.test');
 insert into public.profile_roles (profile_id, role) values
   ('00000000-0000-0000-0000-0000000007e1', 'editor'),
   ('00000000-0000-0000-0000-0000000007f1', 'reviewer'),
   ('00000000-0000-0000-0000-0000000007a1', 'editor'),
   ('00000000-0000-0000-0000-0000000007a1', 'reviewer'),
-  ('00000000-0000-0000-0000-0000000007c1', 'admin');
+  ('00000000-0000-0000-0000-0000000007c1', 'admin'),
+  ('00000000-0000-0000-0000-0000000007d1', 'reviewer');
 insert into public.people (id, kind, owner_profile_id, birth_on, birth_precision)
 values ('10000000-0000-0000-0000-0000000007b1', 'self', '00000000-0000-0000-0000-0000000007b1', '1990-01-01', 'day');
 insert into public.life_events (id, person_id, kind, event_type, anchor, start_age, title, visibility)
@@ -66,6 +85,8 @@ select is((select draft_status || ':' || last_editor_profile_id from public.peop
           'in_review:00000000-0000-0000-0000-0000000007a1', '공개 인물 작업본은 in_review, 마지막 편집자 = 만든 사람');
 select is((select author_profile_id || ':' || last_editor_profile_id from public.life_events where id = current_setting('t.le')::uuid),
           '00000000-0000-0000-0000-0000000007e1:00000000-0000-0000-0000-0000000007a1', '작성자와 마지막 편집자를 따로 기록');
+select pg_temp.add_evidence(current_setting('t.l')::uuid);
+select pg_temp.add_evidence(current_setting('t.d')::uuid);
 set local role authenticated;
 
 -- ---- 권한 -----------------------------------------------------------------------
@@ -129,6 +150,8 @@ select is((select count(*)::int from public.person_timeline(current_setting('t.d
 select lives_ok($$ select public.mark_disputed('event', current_setting('t.ds')::uuid, '정정 요청 접수') $$, '정정 요청 표시');
 select is((select count(*)::int from public.person_timeline(current_setting('t.d')::uuid) where title = '허구의 민감 사건'), 0,
           '정정 요청 직후 공개에서 사라진다');
+-- 정정 요청은 작성자·참여자·직전 승인자가 아닌 다른 reviewer가 다시 판단한다 (B2-3, ADR-017)
+select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-0000000007d1", "role": "authenticated"}', true);
 select lives_ok($$ select public.review_approve('event', current_setting('t.ds')::uuid) $$, '다시 판단해 승인할 수 있다');
 select is((select count(*)::int from public.person_timeline(current_setting('t.d')::uuid) where title = '허구의 민감 사건'), 1,
           '다시 승인하면 공개된다');
@@ -137,7 +160,7 @@ select is((select count(*)::int from public.person_timeline(current_setting('t.d
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-0000000007e1", "role": "authenticated"}', true);
 select throws_ok($$ select public.unpublish('event', current_setting('t.ds')::uuid) $$, '42501', null, 'editor는 공개 철회를 할 수 없다');
 select set_config('request.jwt.claims', '{"sub": "00000000-0000-0000-0000-0000000007c1", "role": "authenticated"}', true);
-select lives_ok($$ select public.unpublish('person', current_setting('t.l')::uuid) $$, 'admin은 공개 인물을 철회할 수 있다');
+select lives_ok($$ select public.unpublish('person', current_setting('t.l')::uuid, '허구의 철회 사유') $$, 'admin은 공개 인물을 철회할 수 있다');
 select is((select count(*)::int from public.public_person('fictional-living')), 0, '철회 직후 공개에서 사라진다');
 select throws_ok($$ select public.unpublish('person', '10000000-0000-0000-0000-0000000007b1') $$, '42501', null,
                  'admin도 다른 사용자의 self는 철회할 수 없다');
