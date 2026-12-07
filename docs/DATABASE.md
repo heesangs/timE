@@ -85,7 +85,8 @@ AppData {
   - 출생 구간 `[b_lo, b_hi]`, 사건 구간 `[e_lo, e_hi]` (예: 연도 정확도 → 1월 1일 ~ 12월 31일)
   - `age_min = years(e_lo − b_hi)`, `age_max = years(e_hi_or_end − b_lo)`
   - 예: 1879년생(연도만), 1914년 사건(연도만) → 약 34.0 ~ 36.0세 → 화면에는 "약 35세"
-- 계산 함수 `private.compute_age_range(...)`를 DB와 `src/domain/time/`에 **같은 규칙으로** 두고, 같은 테스트 사례로 검증한다.
+- 계산 함수 `private.compute_age_range(...)`를 DB와 `src/domain/time/`에 **같은 규칙으로** 두고, 같은 테스트 사례로 검증한다. **[사실, B0-2]** 사례는 `src/domain/time/ageRange.cases.json`, DB 쪽 pgTAP 테스트는 `node scripts/gen-age-range-sql.mjs`가 만든다(`supabase/tests/age_range_cases.test.sql`). 둘이 다르면 Vitest가 실패한다.
+- 공개 버전(`life_event_versions`)에도 시간 원본(`anchor`, 나이, 날짜와 정확도)을 스냅샷한다. 공개 생년월일이 바뀌었을 때 나이를 다시 계산하려면 필요하다.
 - 작업본(`life_events`)의 나이 열은 insert·update 트리거가 계산한다. 클라이언트에게는 이 열의 쓰기 권한이 없다 (7.2절).
 - **공개 버전의 나이:** `life_event_versions`의 `age_min`/`age_max`는 승인할 때 그 인물의 **공개 버전** 생년월일로 계산해 저장한다. 인물의 생년월일 공개 버전이 바뀌면 재계산 함수(`private.recompute_published_ages`, 서버만 실행)가 공개 버전들의 나이 열만 다시 계산한다. 내용 열은 바꾸지 않으며, 재계산 기록을 남긴다.
 
@@ -342,6 +343,13 @@ erDiagram
         int version_no
         text kind
         text event_type
+        text anchor "재계산용 시간 원본"
+        numeric start_age
+        numeric end_age
+        date start_on
+        text start_precision
+        date end_on
+        text end_precision
         text title
         text summary
         numeric age_min
@@ -578,7 +586,7 @@ create policy events_upd on public.life_events for update
 - select 정책에는 `deleted_at` 조건이 없다. 그래서 소유자는 휴지통의 행도 읽을 수 있다(7.3절 휴지통). 다른 사람에게는 어차피 직접 조회 권한이 없다.
 - `claims`, `source_documents`, `extraction_runs`, `event_terms`, `person_terms`, `*_versions`, `event_embeddings`, `user_embeddings`, `profile_roles`, `audit_log`: `anon`·`authenticated`에게 **아무 권한도 주지 않는다.** editor·reviewer의 작업은 7.3절 함수나 편집자 도구(Edge Function, 역할 확인 후 `service_role`)로 한다.
 - `user_signals`, `ai_consents`, `reflections`: 본인 행만 select/insert(열 단위), RLS `profile_id = auth.uid()`.
-- `ingestion_writer`: 인물 관련 테이블의 정해진 열에만 insert 권한. `draft_status`, `published_version_id`는 쓸 수 없고(트리거가 `ai_extracted`로 정함), 사용자 테이블에는 아무 권한도 없다.
+- `ingestion_writer`: 인물 관련 테이블의 정해진 열에만 insert 권한. `draft_status`, `published_version_id`는 쓸 수 없고(트리거가 `ai_extracted`로 정함), 사용자 테이블에는 아무 권한도 없다. **[사실, B0-2]** `people`·`life_events`의 `id`는 워커가 만들어 넣는다. 그래서 select 권한이 필요 없고, 어떤 테이블도 읽을 수 없다. self Person과 그 사건에는 RLS 정책으로 넣을 수 없다. 역할은 `nologin`으로 만들고, 로그인은 사람이 환경별로 준다.
 
 ### 7.3 함수 (반환 열 고정, 역할은 함수 안에서 확인)
 
@@ -602,14 +610,23 @@ create policy events_upd on public.life_events for update
 
 공통 보호 트리거는 두지 않는다. 보호는 열 단위 GRANT가 맡고, 트리거는 값을 채우거나 상태를 바꾸는 일만 한다. 테이블마다 따로 만들어, 다른 테이블에 없는 `NEW` 필드를 참조하지 않는다.
 
+**[사실, B0-2]** `supabase/migrations/20261207120400_event_triggers.sql`. 같은 시점의 트리거는 이름순으로 실행된다.
+
 | 트리거 | 테이블·시점 | 하는 일 |
 | --- | --- | --- |
-| `events_before_insert` | `life_events` BEFORE INSERT | `author_profile_id = auth.uid()`(수집 워커면 null), `draft_status` 결정(self → `verified`, `ingestion_writer` → `ai_extracted`, 그 외 → `in_review`), `published_version_id = null`, 나이 계산 |
-| `events_before_update` | `life_events` BEFORE UPDATE | 나이 계산. self가 아니고 내용 열이 바뀌었으면 `draft_status = 'in_review'` (공개 버전은 유지) |
-| `events_after_write_self` | `life_events` AFTER INSERT/UPDATE (self만) | 새 버전을 만들고 `published_version_id`를 옮긴다 (security definer) |
-| `people_after_birth_change` | `people` AFTER UPDATE OF birth_on, birth_precision | 작업본의 `anchor='date'` 사건 나이를 다시 계산 (security definer, 테이블 소유자 권한). self가 아니면 `draft_status='in_review'` |
-| `publication_changed` | `people`·`life_events` AFTER UPDATE OF visibility, published_version_id, deleted_at | 추천 캐시 무효화 이벤트를 큐에 넣음 (집계 버전 도입 후에는 집계 무효 표시도) |
-| `on_auth_user_created` | `auth.users` AFTER INSERT | `profiles` 행 생성. 역할 없음 |
+| `people_before_insert` | `people` BEFORE INSERT (invoker) | `published_version_id = null`, `deleted_at = null`, `draft_status` 결정(self → `verified`, `ingestion_writer` → `ai_extracted`, 그 외 → `in_review`) |
+| `people_before_update` | `people` BEFORE UPDATE (invoker) | self가 아니고 내용 열(이름·slug·생몰일과 정확도)이 바뀌었으면 `draft_status = 'in_review'` (공개 버전은 유지) |
+| `people_after_birth_change` | `people` AFTER UPDATE OF birth_on, birth_precision | 작업본의 `anchor='date'` 사건 나이를 다시 계산 (security definer). 상태 변경은 `people_before_update`가 한다 |
+| `people_after_write_self` | `people` AFTER INSERT/UPDATE OF 내용 열 (self만) | 새 Person 버전을 만들고 `published_version_id`를 옮긴다. 생년월일이 바뀌었으면 `recompute_published_ages` (security definer) |
+| `events_before_insert` | `life_events` BEFORE INSERT (invoker) | `author_profile_id = auth.uid()`(수집 워커면 null), `draft_status`(`ingestion_writer` → `ai_extracted`, 그 외 → `in_review`), `published_version_id = null`, `deleted_at = null` |
+| `events_before_update` | `life_events` BEFORE UPDATE | self가 아니고 내용 열이 바뀌었으면 `draft_status = 'in_review'` (공개 버전은 유지) |
+| `events_before_write_age` | `life_events` BEFORE INSERT/UPDATE | self면 insert 때 `verified`. 나이 계산(출생보다 확실히 앞서면 거부). 시간 열이 바뀔 때 "지난 일은 미래일 수 없다" 검사 (security definer, Person을 읽는다) |
+| `events_after_write_self` | `life_events` AFTER INSERT/UPDATE OF 내용 열 (self만) | 새 버전을 만들고 `published_version_id`를 옮긴다 (security definer) |
+| `publication_changed` | `people`·`life_events` AFTER UPDATE OF visibility, published_version_id, deleted_at | 추천 캐시 무효화 이벤트를 큐에 넣음 (집계 버전 도입 후에는 집계 무효 표시도). **B3에서 추가** |
+| `on_auth_user_created` | `auth.users` AFTER INSERT | `profiles` 행 생성. 역할 없음. 가입 메타데이터를 읽지 않는다 |
+
+- **호출한 DB 역할을 보는 트리거는 security invoker다.** security definer 안에서는 `current_user`가 함수 소유자로 바뀌기 때문이다. invoker 트리거는 다른 테이블을 읽지 않고 `current_user`·`auth.uid()`만 쓴다. Person을 읽어야 하는 일(self 판정, 나이 계산)은 definer 트리거로 나눴다.
+- **CHECK 제약과 RLS 정책 안의 함수는 행을 쓰는 역할의 권한으로 실행된다.** 그래서 CHECK에는 내부 함수를 쓰지 않고 식을 그대로 적는다(부분 날짜 검사). RLS 정책이 부르는 함수(`private.is_self_person`, B0-3의 `private.can_edit_person` 등)는 그 정책을 쓰는 역할에 `EXECUTE`를 준다. 스키마 `USAGE`는 주지 않는다.
 
 - 트리거가 `NEW`의 열을 고치는 것은 열 권한 검사 대상이 아니므로, 클라이언트가 쓸 수 없는 열(`age_min`, `draft_status` 등)도 트리거는 정할 수 있다.
 - 세션 플래그(`set_config`)로 권한을 판단하지 않는다. 누구나 설정할 수 있는 값이라서 믿을 수 없다.
