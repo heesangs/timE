@@ -54,7 +54,8 @@ npm run build    # tsc -b && vite build
 | 상단 나이 표시 | `src/features/life-clock/ui/AgeReadout.tsx`, `src/shared/copy/format.ts` |
 | 기록(점) | `src/features/traces/ui/`(`QuestionCard.tsx`, `DotFlight.tsx`), `src/features/life-clock/model/`(`dots.ts`, `useDotTooltip.ts`), `src/app/useTraceSubmit.ts` |
 | 관점 질문 | `src/features/reflection/` (`ui/GuideCaption.tsx`, `ui/ReflectionCard.tsx`, `model/useFirstReaction.ts`, `model/useReflectionFlow.ts`) |
-| 설정·초기화 | `src/features/settings/ui/SettingsSheet.tsx`, `src/app/useSettings.ts` |
+| 설정·초기화·기록 옮기기 | `src/features/settings/ui/SettingsSheet.tsx`, `src/app/useSettings.ts`, `src/data/schemas/exportBundle.ts`, `src/shared/lib/download.ts` |
+| 알림(토스트) | `src/shared/ui/Toast.tsx`, `src/shared/lib/useToast.ts` (임시 모양, 디자인 컴포넌트로 바꿀 예정) |
 | 첫 화면 | `src/features/onboarding/ui/` (`OnboardingForm.tsx`, `IntroClock.tsx`) |
 | 배경 톤 | `src/features/life-clock/model/tone.ts`, `useBackgroundTone.ts`, `src/shared/styles/tokens.css` |
 | 저장 | `src/data/`(`repositories.ts`, `local/LocalLifeRepository.ts`, `local/storage.ts`, `local/migrate.ts`, `local/v1.ts`, `schemas/selfLife.ts`), `src/domain/types.ts`, `src/app/useLifeData.ts`, `src/app/App.tsx`(첫 로드) |

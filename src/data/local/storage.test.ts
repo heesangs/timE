@@ -2,7 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ageToAngle } from '../../domain/time/clock'
 import { layoutDots } from '../../features/life-clock/model/dots'
 import { migrateV1toV2 } from './migrate'
-import { BACKUP_KEY, STORAGE_KEY, clearAllLifeData, createSelfLife, loadSelfLife, saveSelfLife } from './storage'
+import {
+  BACKUP_KEY,
+  BEFORE_IMPORT_KEY,
+  STORAGE_KEY,
+  clearAllLifeData,
+  createSelfLife,
+  loadSelfLife,
+  replaceSelfLife,
+  saveSelfLife,
+} from './storage'
+import { localLifeRepository } from './LocalLifeRepository'
 import { parseAppData, V1_BACKUP_KEY, V1_KEY } from './v1'
 
 /** 실제 v1 형태: UUID와 UUID가 아닌 id가 섞이고, lifeSpan이 없던 시절 데이터. */
@@ -128,8 +138,8 @@ describe('loadSelfLife / saveSelfLife', () => {
     expect(mem.map.get(V1_BACKUP_KEY)).toBe('{broken v1')
   })
 
-  it('모든 기록 지우기는 v1·v2와 두 백업을 모두 지운다', () => {
-    for (const k of [STORAGE_KEY, BACKUP_KEY, V1_KEY, V1_BACKUP_KEY]) mem.map.set(k, 'x')
+  it('모든 기록 지우기는 v1·v2와 백업, 가져오기 전 보관본을 모두 지운다', () => {
+    for (const k of [STORAGE_KEY, BACKUP_KEY, BEFORE_IMPORT_KEY, V1_KEY, V1_BACKUP_KEY]) mem.map.set(k, 'x')
     mem.map.set('other', 'keep')
     clearAllLifeData()
     expect([...mem.map.keys()]).toEqual(['other'])
@@ -138,5 +148,79 @@ describe('loadSelfLife / saveSelfLife', () => {
   it('localStorage가 없으면 null', () => {
     vi.stubGlobal('window', {})
     expect(loadSelfLife()).toBeNull()
+  })
+
+  it('저장에 실패하면 false (로드맵 2-7)', () => {
+    const data = createSelfLife('1990-05-01')
+    expect(saveSelfLife(data)).toBe(true)
+    mem.failWrites(true)
+    expect(saveSelfLife(data)).toBe(false)
+    vi.stubGlobal('window', {})
+    expect(saveSelfLife(data)).toBe(false)
+  })
+})
+
+describe('파일에서 가져오기 (로드맵 2-6)', () => {
+  let mem: ReturnType<typeof memoryStore>
+
+  beforeEach(() => {
+    mem = memoryStore()
+    vi.stubGlobal('window', { localStorage: mem.store })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('지금 v2 원본을 보관한 뒤 바꾼다. 다시 가져오면 보관본을 덮어쓴다', () => {
+    const first = createSelfLife('1990-05-01')
+    saveSelfLife(first)
+    const firstRaw = mem.map.get(STORAGE_KEY)
+    const second = createSelfLife('1985-03-03')
+    expect(replaceSelfLife(second)).toBe(true)
+    expect(mem.map.get(BEFORE_IMPORT_KEY)).toBe(firstRaw)
+    expect(loadSelfLife()).toEqual(second)
+
+    const third = createSelfLife('1970-01-01')
+    expect(replaceSelfLife(third)).toBe(true)
+    expect(JSON.parse(mem.map.get(BEFORE_IMPORT_KEY) as string)).toEqual(second)
+  })
+
+  it('저장된 v2가 없으면 보관본 없이 저장한다', () => {
+    expect(replaceSelfLife(createSelfLife('1990-05-01'))).toBe(true)
+    expect(mem.map.has(BEFORE_IMPORT_KEY)).toBe(false)
+  })
+
+  it('저장에 실패하면 false이고 지금 데이터는 그대로다', () => {
+    const first = createSelfLife('1990-05-01')
+    saveSelfLife(first)
+    mem.failWrites(true)
+    expect(replaceSelfLife(createSelfLife('1985-03-03'))).toBe(false)
+    expect(loadSelfLife()).toEqual(first)
+  })
+
+  it('저장소: 내보낸 파일을 읽어 바꾼다', async () => {
+    const first = createSelfLife('1990-05-01')
+    saveSelfLife(first)
+    const imported = { ...createSelfLife('1985-03-03'), lifeSpanPref: 80 as const }
+    const parsed = await localLifeRepository.parseExport(await localLifeRepository.exportSelf(imported))
+    expect(parsed).toEqual(imported)
+    await localLifeRepository.replaceSelf(parsed!)
+    expect(loadSelfLife()).toEqual(imported)
+    expect(JSON.parse(mem.map.get(BEFORE_IMPORT_KEY) as string)).toEqual(first)
+  })
+
+  it('저장소: 읽을 수 없는 파일이면 null이고 아무것도 바꾸지 않는다', async () => {
+    saveSelfLife(createSelfLife('1990-05-01'))
+    const before = new Map(mem.map)
+    expect(await localLifeRepository.parseExport('{broken')).toBeNull()
+    expect(mem.map).toEqual(before)
+  })
+
+  it('저장소: 저장에 실패하면 saveSelf·replaceSelf가 reject한다', async () => {
+    mem.failWrites(true)
+    const data = createSelfLife('1990-05-01')
+    await expect(localLifeRepository.saveSelf(data)).rejects.toThrow()
+    await expect(localLifeRepository.replaceSelf(data)).rejects.toThrow()
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import type { LifeSpan } from '../../../domain/types'
 import { birthDateErrors, settings } from '../../../shared/copy/copy'
 import { birthDateRange, canUseLifeSpan, LIFE_SPAN_OPTIONS, validateBirthDate, type BirthDateError } from '../../../domain/time/age'
@@ -13,10 +13,14 @@ export interface SettingsSheetProps {
   onChangeLifeSpan: (lifeSpan: LifeSpan) => void
   onChangeBirthDate: (birthDate: string) => void
   onResetAll: () => void
+  /** 기록을 파일로 내보낸다. */
+  onExport: () => void
+  /** 고른 파일의 내용. 확인·검증은 받는 쪽이 한다. */
+  onImportText: (text: string) => void
   onClose: () => void
 }
 
-/** 설정: 기준 수명, 생년월일(나이) 재설정, 전체 초기화. */
+/** 설정: 기준 수명, 생년월일(나이) 재설정, 기록 옮기기(내보내기·가져오기), 전체 초기화. */
 export function SettingsSheet({
   lifeSpan,
   birthDate,
@@ -25,6 +29,8 @@ export function SettingsSheet({
   onChangeLifeSpan,
   onChangeBirthDate,
   onResetAll,
+  onExport,
+  onImportText,
   onClose,
 }: SettingsSheetProps) {
   const titleId = useId()
@@ -34,6 +40,7 @@ export function SettingsSheet({
   const [dateError, setDateError] = useState<BirthDateError | null>(null)
   const [dateSaved, setDateSaved] = useState(false)
   const [range] = useState(() => birthDateRange())
+  const fileRef = useRef<HTMLInputElement>(null)
 
   // 열리면 시트로 포커스, Esc로 닫기.
   useEffect(() => {
@@ -55,6 +62,15 @@ export function SettingsSheet({
     }
     onChangeBirthDate(dateValue)
     setDateSaved(true)
+  }
+
+  const onPickFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget
+    const file = input.files?.[0]
+    // 같은 파일을 다시 골라도 change가 일어나도록 비운다.
+    input.value = ''
+    if (!file) return
+    onImportText(await file.text())
   }
 
   const unavailable = LIFE_SPAN_OPTIONS.filter((o) => !canUseLifeSpan(currentAge, o))
@@ -140,6 +156,27 @@ export function SettingsSheet({
             {dateError ? birthDateErrors[dateError] : dateSaved ? settings.saved : settings.birthDateHint}
           </p>
         </form>
+
+        <section className={styles.section}>
+          <h3 className={styles.label}>{settings.transferLabel}</h3>
+          <div className={styles.buttons}>
+            <button type="button" className={styles.secondary} onClick={onExport}>
+              {settings.exportFile}
+            </button>
+            <button type="button" className={styles.secondary} onClick={() => fileRef.current?.click()}>
+              {settings.importFile}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              tabIndex={-1}
+              onChange={(e) => void onPickFile(e)}
+            />
+          </div>
+          <p className={styles.hint}>{settings.transferHint}</p>
+        </section>
 
         <section className={styles.section}>
           <h3 className={styles.label}>{settings.resetLabel}</h3>
