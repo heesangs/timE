@@ -213,7 +213,17 @@ grant execute on function public.same_age_events(numeric, int) to anon, authenti
   - **값 제한:** 인용은 1~300자다. URL은 http(s)만 쓴다. AI claim에는 `extraction_run_id`가 있어야 한다. 원문 열은 두지 않는다.
   - **`extraction_runs`:** `taxonomy_version`과 `cost_usd`가 있다. 워커가 읽지 않고도 쓰도록 실행이 끝난 뒤 한 번만 넣는다(`finished_at` 필수).
   - **`source_documents.content_hash`:** unique다. 같은 자료를 다시 처리하지 않기 위해서다.
-  - **승인할 때:** `review_approve`가 그때 `status='verified'`인 claim만 버전의 `claim_ids`에 고정한다. 근거 채택 함수와 "근거 없는 사건 승인 불가"는 B2-3에서 만든다.
+  - **승인할 때:** `review_approve`가 그때 `status='verified'`인 claim만 버전의 `claim_ids`에 고정한다.
+- **[사실, B2-3]** `supabase/migrations/20261207150000_claim_review.sql`.
+  - **`claims.field`:** 정해진 값만 쓴다(`display_name`, `birth`, `death`, `time`, `title`, `summary`, `event_type`, `choice.options`, `choice.rationale`, `choice.outcome`, `term`, `other`).
+  - **근거 채택:** reviewer가 `review_claim(claim, decision, reason)`으로 한다. 결정은 `verified`·`superseded`·`rejected`이고, `rejected`에는 사유가 필요하다. 채택한 사람과 시각이 남는다. 수집 워커는 실행할 수 없다.
+  - **편집자 입력:** editor가 출처(`add_source_document`), 근거(`add_claim`, `human`·`proposed`), 분류어 연결 전체(`set_event_terms`, `set_person_terms`)를 넣는다.
+    - 근거를 더하면 대상은 다시 검토로 간다(`ai_extracted`는 그대로).
+    - self 대상은 "없음"(`P0002`)으로 답한다.
+  - **승인에 필요한 근거 (`private.missing_evidence`, 정답셋 규칙과 같음):**
+    - 사건: `time`, 그리고 선택에 이유·결과가 있으면 `choice.rationale`·`choice.outcome`
+    - 인물: 생년월일이 있으면 `birth`, 사망일이 있으면 `death`
+    - 빠지면 `55000`으로 거부하고, 빠진 field를 메시지에 적는다.
 - **공개 범위:** 이 세 테이블은 `anon`·`authenticated`에게 SELECT 권한이 없다(7.2절). 화면에 보여줄 출처는 **`security definer` 함수 `public.event_sources(event_id)`**로만 내보낸다. 이 함수는:
   - 사건이 공개 조건(3.3절)을 만족할 때만 결과를 돌려준다.
   - 공개 버전을 승인할 때 채택된 claim(`life_event_versions.claim_ids`)의 출처 제목·URL·종류와 짧은 인용만 반환한다.
@@ -532,7 +542,8 @@ erDiagram
   - **살아 있는 인물**과 그 사건, **민감 사건**(`sensitive = true`)은 자기 승인을 거부한다.
   - 그 밖에는 자기 승인을 허용하고, 감사 기록 `detail.self_approval = true`로 남긴다.
   - **살아 있는 인물 판정** (`private.is_living`): 사망일이 없고, 출생일을 모르거나 출생 구간의 끝(정확도 반영)이 서울 날짜로 120년 안이면 살아 있다고 본다.
-  - 한계: "마지막 편집자" 기준이다. 여러 사람이 고친 경우 "참여한 모든 사람"으로 넓히는 일은 B2-3에서 한다.
+  - **[사실, B2-3] 참여자 기준:** `people`·`life_events.contributor_ids`에 직전 승인 이후 마지막 편집자로 기록된 모든 사람이 쌓인다(트리거 `*_track_contributors`). 승인되면 비운다. 승인자가 작성자나 참여자 중 하나이면 자기 승인이다.
+  - **[사실, B2-3] 정정 요청:** `mark_disputed`가 `disputed_at`을 남기고, 다시 승인될 때 지운다. 이 표시가 있으면 작성자, 참여자, 직전 공개 버전의 승인자는 다시 승인할 수 없다(`42501`). 그래서 1인 운영 중에는 정정 요청이 걸린 항목이 숨겨진 채로 남는다.
 
 ### 6.3 공개 범위
 
@@ -641,7 +652,11 @@ create policy events_upd on public.life_events for update
 - 만든 함수: `create_public_person`, `public_person`, `person_timeline(person_id, age_from, age_to)`, `review_approve(target, id)`, `review_reject(target, id, reason)`, `mark_disputed(target, id, reason)`, `unpublish(target, id)`, `soft_delete_event`, `restore_event`, `admin_grant_role`, `admin_revoke_role`.
   - `target`은 `'person'` 또는 `'event'`다.
   - 반려·정정 요청 사유는 필수이고 500자 이하다.
-- 나중에 만드는 함수: `create_self_person`(3-2), `same_age_*`(B3), `search_similar`(B3), `claim_creator`(크리에이터 기능), 근거 채택·편집자 쓰기(B2-3).
+- 나중에 만드는 함수: `create_self_person`(3-2), `same_age_*`(B3), `search_similar`(B3), `claim_creator`(크리에이터 기능), 검토 대기열·위험도·표본·추출 상한(B2-3 B).
+- **[사실, B2-3]** 새 함수는 `review_claim`, `add_source_document`, `add_claim`, `set_event_terms`, `set_person_terms`, `my_review_feedback`이다.
+  - `review_approve`는 근거 필수, 참여자 기준 D12, 정정 요청 제3자 규칙을 검사한다. 검사 순서는 역할, 대상, 상태, D12, 정정 요청, 근거다.
+  - `unpublish(target, id, reason)`: 공개 인물을 철회할 때는 사유가 필수(1~500자)이고, 감사 기록에 남는다.
+  - `my_review_feedback()`: 내가 작성자이거나 참여자인 공개 인물 작업본에 대한 반려·정정 요청 사유를 돌려준다. 검토자는 내보내지 않는다.
 - **[사실, B2-1]** `event_sources(event_id)`(`20261207140300_event_sources.sql`)는 anon·authenticated가 실행할 수 있다.
   - 공개 조건을 만족하는 사건만 다룬다. 공개 버전의 `claim_ids` 순서대로 `source_type, title, author, url, published_on, excerpt`를 돌려준다.
   - 승인 뒤 `rejected`로 바뀐 claim은 바로 뺀다.
@@ -714,6 +729,7 @@ create policy events_upd on public.life_events for update
 - `100`: 출처·근거 원본 테이블 직접 접근 불가, 근거 제약·불변
 - `110`: 선택·분류어 쓰기 범위와 재검토
 - `120`: 승인 스냅샷과 `event_sources`
+- `130`: 근거 채택, 편집자 입력, 근거 필수, 참여자 기준 D12, 정정 요청 제3자, 철회 사유, 반려 사유 전달
 
 권한
 - [x] anon·authenticated는 `people`, `life_events`에서 남의 행을 직접 select할 수 없다 (공개 행 포함)
