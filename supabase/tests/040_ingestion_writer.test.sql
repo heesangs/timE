@@ -133,7 +133,8 @@ create function pg_temp.ingestion_term_slugs() returns text[] language plpgsql a
 declare r text[];
 begin
   set local role ingestion_writer;
-  select array_agg(slug::text order by slug) into r from public.taxonomy_terms;
+  select array_agg(slug::text order by slug) into r from public.taxonomy_terms
+  where slug like 'fictional-%'; -- v1 시드는 뺀다
   reset role;
   return r;
 end;

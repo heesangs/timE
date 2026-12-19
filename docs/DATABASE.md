@@ -159,7 +159,7 @@ grant execute on function public.same_age_events(numeric, int) to anon, authenti
 
 ### 4.1 사건 유형 (`event_type`)
 
-> 각 유형의 정의, 겹칠 때의 우선순위, 날짜 정확도를 적는 규칙은 `docs/TAXONOMY.md`(B1, 초안)를 따른다.
+> 각 유형의 정의, 겹칠 때의 우선순위, 날짜 정확도를 적는 규칙은 `docs/TAXONOMY.md`(B1, 승인 2026-12-19)를 따른다.
 
 `milestone`(출생·졸업·결혼 등 이정표) · `choice`(중요한 선택) · `challenge`(도전) · `failure`(실패·좌절) · `turning_point`(전환점) · `achievement`(성취) · `loss`(상실) · `period`(기간 경험) · `memory`(사용자 기억, v1 past) · `wish`(사용자 바람, v1 future)
 
@@ -190,7 +190,7 @@ grant execute on function public.same_age_events(numeric, int) to anon, authenti
 - v1 목록과 연결 규칙(사건당 최대 3개, 인물 분류어는 근거 사건 2개 이상)은 `docs/TAXONOMY.md`, 시드 원본은 `ingestion/taxonomy/v1.json`이다.
 - 계층 구조(`parent_id`)와 버전을 가진 **통제 어휘**다. 자유 태그는 AI 매칭을 흩뜨리므로 쓰지 않는다. 새 어휘는 reviewer가 승인해서 추가한다.
 - 연결: `event_terms(event_id, term_id, weight, claim_id)`, `person_terms(person_id, term_id, weight, claim_id)`. 인물의 가치관은 반드시 근거 사건이나 근거 claim에 연결한다. 공개 버전에는 승인 시점의 연결을 `terms_snapshot`으로 고정한다.
-- **[사실, B2-1]** `taxonomy_terms`는 테이블만 있다. 어휘는 v1 승인 뒤 시드 마이그레이션으로 넣는다.
+- **[사실, B2-1]** 테이블은 `20261207140100_taxonomy_choices.sql`, v1 어휘 70개는 `20261219120000_taxonomy_seed_v1.sql`이 넣는다.
   - `event_terms`는 사건당 3개까지다(트리거, `23514`). 근거 claim은 같은 사건의 것이어야 한다.
   - `person_terms`의 근거는 그 인물이나 그 인물 사건의 claim이어야 한다. "근거 사건 2개 이상" 규칙은 검토 체크리스트로 확인한다.
   - 둘 다 self에는 달 수 없고, 클라이언트 권한이 없다(워커 insert, 편집자 도구).

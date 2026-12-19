@@ -1,13 +1,13 @@
 # TAXONOMY — 나이 축·사건 유형·분류 어휘 (v1)
 
-> 상태: **초안 (승인 대기)** · 작성일 2026-12-06 · 로드맵 B1
+> 상태: **승인** (2026-12-19) · 작성일 2026-12-06 · 로드맵 B1
 > 기계가 읽는 원본: `ingestion/taxonomy/v1.json`. 이 문서의 표와 원본은 `ingestion/eval/goldset.test.ts`가 같은지 검사한다.
 > 관련: `docs/DATABASE.md` 3절(나이 축)·4절(AI 구조화 모델), `docs/ARCHITECTURE.md` 3.9절(파이프라인)
 > 작성·검토 규칙: `docs/EDITORIAL_GUIDE.md`(작성 가이드), `docs/REVIEW_CHECKLIST.md`(검토 체크리스트)
 
 이 문서는 인물 자료를 구조화하는 사람(편집자·검토자)과 AI 추출 프롬프트가 함께 쓰는 기준이다. 같은 나이 탐색(B3)과 추천(Phase 5)은 여기서 정한 이름으로만 사건을 찾고 묶는다.
 
-**승인이 필요한 항목**은 ⚠️로 표시했다.
+이름·부모를 바꾸거나 지우려면 새 버전이 필요하다 (6절).
 
 ---
 
@@ -31,7 +31,7 @@
 ### 1.2 기준 (`anchor`)
 
 - 인물 사건은 원칙적으로 `anchor='date'`다. 날짜가 사실이고 나이는 계산한다.
-- ⚠️ **자료에 나이만 있고 날짜가 없으면**("서른다섯에 ~했다") 인물 사건도 `anchor='age'`로 적고, 그 나이를 말한 문장을 근거 claim으로 남긴다. 생년월일에서 날짜를 거꾸로 계산해 만들지 않는다. (설계 문서에 없던 규칙이다. DB 제약 `events_anchor_fields`는 이미 인물 사건의 `anchor='age'`를 허용한다.)
+- **자료에 나이만 있고 날짜가 없으면**("서른다섯에 ~했다") 인물 사건도 `anchor='age'`로 적고, 그 나이를 말한 문장을 근거 claim으로 남긴다. 생년월일에서 날짜를 거꾸로 계산해 만들지 않는다. (2026-12-19 승인. DB 제약 `events_anchor_fields`는 이미 인물 사건의 `anchor='age'`를 허용한다.)
 - 자료에 날짜와 나이가 모두 있고 서로 맞지 않으면 날짜를 쓰고, 나이 claim은 따로 남긴다.
 
 ### 1.3 기간 사건
@@ -86,7 +86,8 @@
 - 다섯 facet의 **통제 어휘**다. 자유 태그는 쓰지 않는다 (`docs/DATABASE.md` 4.3절).
 - 이름은 `facet:slug`로 부른다. 같은 slug가 다른 facet에 있을 수 있다 (예: `value:achievement`와 `event_type` `achievement`, `value:recognition`과 `theme:recognition`).
 - 부모-자식은 2단계까지만 둔다. 자식에 연결하면 검색할 때 부모로도 찾힌다.
-- ⚠️ 아래 목록은 초안이다. 이름(라벨)은 서비스 화면과 추천 근거에 그대로 보일 수 있으므로 제품의 말투로 다듬어야 한다.
+- 아래 목록은 2026-12-19에 승인했다. 이름(라벨)은 서비스 화면과 추천 근거에 그대로 보일 수 있다.
+- DB에는 시드 마이그레이션(`supabase/migrations/20261219120000_taxonomy_seed_v1.sql`)으로 넣는다. `scripts/gen-taxonomy-sql.mjs`가 원본에서 만든다.
 
 ### 4.1 가치관 (`value`) — 무엇을 중히 여기는가
 
@@ -135,11 +136,11 @@
 | `trait:curious` | 호기심 | 모르는 것을 알고 싶어 하고 찾아 나섬 |  |
 | `trait:bold` | 대담함 | 위험이 있어도 과감하게 나섬 |  |
 | `trait:cautious` | 신중함 | 충분히 따져 본 뒤 움직임 |  |
-| `trait:independent-minded` | 독립적 | 남의 기준보다 자기 판단을 따름 |  |
-| `trait:collaborative` | 협력적 | 다른 사람과 함께 일을 이룸 |  |
-| `trait:reflective` | 성찰적 | 자기 경험을 돌아보고 기록함 |  |
+| `trait:independent-minded` | 독립심 | 남의 기준보다 자기 판단을 따름 |  |
+| `trait:collaborative` | 협력 | 다른 사람과 함께 일을 이룸 |  |
+| `trait:reflective` | 성찰 | 자기 경험을 돌아보고 기록함 |  |
 | `trait:adaptable` | 적응력 | 바뀐 환경에 맞춰 방식을 바꿈 |  |
-| `trait:ambitious` | 야심 | 크고 높은 목표를 세움 |  |
+| `trait:ambitious` | 큰 포부 | 크고 높은 목표를 세움 |  |
 | `trait:empathetic` | 공감 | 다른 사람의 처지를 헤아림 |  |
 | `trait:disciplined` | 성실 | 정한 일을 꾸준히 규칙적으로 함 |  |
 | `trait:playful` | 유쾌함 | 일과 삶에 놀이와 유머를 들임 |  |
@@ -151,14 +152,14 @@
 | `theme:education` | 배움의 시기 | 학교, 수련, 독학 등 배우는 데 집중한 경험 |  |
 | `theme:first-work` | 첫 일 | 처음으로 일을 시작한 경험 |  |
 | `theme:career-shift` | 진로 전환 | 하던 일에서 다른 일로 옮긴 경험 |  |
-| `theme:founding` | 창업·시작 | 단체, 회사, 활동을 새로 세운 경험 | `theme:career-shift` 진로 전환 |
+| `theme:founding` | 창업·시작 | 단체, 회사, 활동을 새로 세운 경험 |  |
 | `theme:creative-work` | 창작 | 작품이나 결과물을 만든 경험 |  |
 | `theme:migration` | 떠남·이주 | 살던 곳을 떠나 다른 곳에 자리 잡은 경험 |  |
 | `theme:family-life` | 가족을 이룸 | 결혼, 동거, 자녀 등 가족을 꾸린 경험 |  |
 | `theme:parenting` | 양육 | 아이를 키운 경험 | `theme:family-life` 가족을 이룸 |
 | `theme:grief` | 상실과 애도 | 가까운 사람이나 소중한 것을 잃고 견딘 경험 |  |
 | `theme:challenge` | 도전 | 결과가 불확실한 일에 뛰어든 경험 |  |
-| `theme:hardship` | 역경 | 가난, 전쟁, 재난 등 바깥의 어려움을 견딘 경험 | `theme:challenge` 도전 |
+| `theme:hardship` | 역경 | 가난, 전쟁, 재난 등 바깥의 어려움을 견딘 경험 |  |
 | `theme:wandering` | 방황·모색 | 방향을 찾지 못하고 이것저것 해 본 시기 |  |
 | `theme:new-beginning` | 새로운 시작 | 설레는 마음으로 새 국면에 들어선 경험 |  |
 | `theme:rest` | 쉼·평온 | 속도를 늦추고 머문 시기 |  |
@@ -220,15 +221,15 @@
 ## 6. 버전 규칙
 
 - 지금 버전은 `taxonomy_version = 1`이다.
-- **추가**는 같은 버전에서 한다. 새 분류어는 editor가 제안하고 reviewer가 승인한다 (`docs/DATABASE.md` 6.2절).
+- **추가**는 같은 버전에서 한다. 병합된 시드 파일은 고치지 않고 새 마이그레이션으로 넣는다. 새 분류어는 editor가 제안하고 reviewer가 승인한다 (`docs/DATABASE.md` 6.2절).
 - **이름 변경, 삭제, 병합, 부모 변경**은 새 버전을 만들고, 기존 연결을 옮기는 이관을 함께 한다. 공개 버전의 `terms_snapshot`은 바꾸지 않는다.
 - `event_type` 값은 추가만 한다. 지우려면 이관이 필요하다.
 
 ---
 
-## 7. 기존 칩과 분류어 연결 (D8 (b) 제안)
+## 7. 기존 칩과 분류어 연결 (D8 (b))
 
-⚠️ 질문 카드의 칩(`src/shared/copy/copy.ts`)을 분류어와 연결하면, 사용자가 칩을 고를 때 같은 나이의 비슷한 경험을 찾는 신호가 된다. 연결 구현은 Phase 5에서 AI 활용 동의와 함께 한다. 지금은 표만 정한다.
+질문 카드의 칩(`src/shared/copy/copy.ts`)을 분류어와 연결하면, 사용자가 칩을 고를 때 같은 나이의 비슷한 경험을 찾는 신호가 된다. 연결 구현은 Phase 5에서 AI 활용 동의와 함께 한다. 지금은 표만 정했다 (2026-12-19 승인).
 
 | 칩 | 기록 종류 | 분류어 |
 | --- | --- | --- |
