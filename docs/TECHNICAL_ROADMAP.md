@@ -110,7 +110,7 @@ Phase 1 위험 관리: 각 작업 후 브라우저에서 회귀 체크리스트�
 
 | 단계 | 작업 | 난이도 | 위험도 | 완료 기준 |
 | --- | --- | --- | --- | --- |
-| **B0-1** | Supabase 프로젝트 3개(local/staging/prod, 서울 리전), `.env.example`, CI에 마이그레이션 검증 | 낮음 | 중간 | 비밀값이 저장소에 없음, `supabase db reset`으로 재현. **진행 (2026-12-07):** 로컬 프로젝트(`supabase/config.toml`, 쓰지 않는 Storage·Realtime·Edge·Analytics 끔), `.env.example`, `npm run db:*`, CI `db` 작업(`db reset` + pgTAP, CLI 2.75.0 고정) 완료. **staging (2026-12-07):** 프로젝트 생성(싱가포르 리전, 계획은 서울), 마이그레이션 21개(`…120000`~`…160300`) 적용, 로컬과 `public`·`private` 스키마 덤프가 같음을 확인. 사용자 승인으로 staging 적용은 에이전트가 할 수 있다(production은 사람만). 남은 일: production 프로젝트 생성(리전 결정)과 적용(사람) |
+| **B0-1** | Supabase 프로젝트 3개(local/staging/prod, 서울 리전), `.env.example`, CI에 마이그레이션 검증 | 낮음 | 중간 | 비밀값이 저장소에 없음, `supabase db reset`으로 재현. **진행 (2026-12-07):** 로컬 프로젝트(`supabase/config.toml`, 쓰지 않는 Storage·Realtime·Edge·Analytics 끔), `.env.example`, `npm run db:*`, CI `db` 작업(`db reset` + pgTAP, CLI 2.75.0 고정) 완료. **staging (2026-12-07):** 프로젝트 생성(싱가포르 리전, 계획은 서울), 마이그레이션 21개(`…120000`~`…160300`) 적용, 로컬과 `public`·`private` 스키마 덤프가 같음을 확인. 사용자 승인으로 staging 적용은 에이전트가 할 수 있다(production은 사람만). 남은 일: production 생성과 적용(사람, 아래 체크리스트) |
 | **B0-2** | 공통 기반 마이그레이션: 기본 권한 회수(`alter default privileges`)와 `private` 스키마, `profiles`·`profile_roles`·가입 트리거(`on_auth_user_created`), `people`·`life_events`와 버전 테이블(`person_versions`, `life_event_versions`), 나이 계산 함수·테이블별 트리거, `ingestion_writer` DB 역할, `audit_log` | 중간 | **높음** | 생년월일 변경 시 공개 버전 나이 재계산, 클라이언트가 특권 열(`kind`, `owner_profile_id`, `draft_status`, `published_version_id`, `age_*`, `deleted_at`)을 쓰지 못함. **진행 (2026-12-07):** 마이그레이션 6개(`supabase/migrations/`)와 pgTAP 86개 로컬 통과. 클라이언트 권한은 아직 하나도 없다(B0-3에서 본인 행만 연다). `publication_changed`와 B2 테이블 인덱스는 미룸. staging 적용 완료(2026-12-07). production 적용은 사람이 한다 |
 | **B0-3** | 본인 행 RLS + 열 단위 GRANT + 공개 읽기 함수(`public_person`, `person_timeline`)·특권 함수(승인·반려·철회·역할 부여) + pgTAP 정책 테스트 | **높음** | **높음** | `DATABASE.md` 7.6절 중 공개·검토·권한 상승 사례 전부 통과. **진행 (2026-12-07):** 마이그레이션 6개(편집자 추적·민감 표시·생존 판정, 본인 행 GRANT·RLS, 공개 읽기, 검토, 휴지통, 역할 부여), D12 반영(살아 있는 인물·민감 사건은 자기 승인 거부), pgTAP 225개 로컬 통과. 미룸: `create_self_person`(3-2), 검토 대기열 조회(B2-3) |
 | **B1** | 나이 축·사건 유형·분류 어휘(v1) 확정, 정답셋: 인물 10~20명을 사람이 직접 구조화 | 중간 | 중간 | 어휘 문서 승인, 정답셋이 `ingestion/eval/`에 있음, 저작권 검토된 자료 목록. **진행 (2026-12-06):** 어휘 초안 `docs/TAXONOMY.md`·`ingestion/taxonomy/v1.json` (승인 대기), 정답셋 형식·작성 규칙·형식 검사·허구 예시 완료. 정답셋 내용과 자료 목록은 사람이 작성 |
@@ -120,6 +120,16 @@ Phase 1 위험 관리: 각 작업 후 브라우저에서 회귀 체크리스트�
 | **B3** | 같은 나이 탐색: `same_age_events`·`same_age_counts` 함수(실시간 집계) + `PeopleRepository` + `features/same-age` + 시계 화면 연결 (디자인 승인 후) | 중간 | 중간 | 바늘이 멈추면 300ms 안에 결과, "약 N세" 표시, 출처 링크, 로그인 없이 동작 |
 | **B4-1** | 인생 비교 화면 (`alignByAge`) + 라우팅 (D2) | 중간 | 중간 | 2명 이상을 절대 나이 축으로 나란히 |
 | **B4-2** | 임베딩 생성·pgvector 하이브리드 검색 | 중간 | 중간 | 같은 나이 + 주제 검색이 정답셋 질의에서 기준 이상 |
+
+### production 프로젝트를 만들 때 (사람)
+
+실제 인물 작업본을 넣기 직전, B2-2 적재가 staging에서 확인된 뒤에 만든다.
+
+- [ ] 서울 리전(`ap-northeast-2`, 2026-12-19 결정)과 Postgres 17로 만들고, staging과 헷갈리지 않는 이름을 붙인다
+- [ ] 백업 플랜(일일 백업, PITR)을 정한다 (`docs/DATABASE.md` 13절)
+- [ ] `supabase db push --dry-run`으로 목록을 확인하고 사람이 적용한 뒤, `supabase unlink`로 연결을 끊는다
+- [ ] Data API 노출 스키마에 `private`가 없는지 확인한다
+- [ ] 가입한 뒤 첫 admin을 DB에서 직접 넣는다 (`20261207130500_role_admin.sql` 주석. 자세한 절차는 아직 문서에 없어 그때 적는다)
 
 ## Phase 5 — 맞춤 추천, 공유, 커뮤니티
 
@@ -150,5 +160,5 @@ Phase 1 위험 관리: 각 작업 후 브라우저에서 회귀 체크리스트�
 | **D8** | **"입력은 최소로"(PRD 원칙) 대 AI 매칭에 필요한 사용자 데이터** | 지금 기록(20자 한 줄)은 매칭 신호로 약하다. 선택지: (a) 같은 나이 탐색 결과에 "나도 비슷해요" 같은 한 번 누르기 반응을 신호로 쓰기, (b) 기존 칩을 분류 어휘와 연결, (c) 선택형 짧은 고민 입력 추가. (a)+(b)부터 제안 | Phase 5 전 (B3 디자인 때 함께) | **승인** (2026-12-06, 기본안) |
 | **D9** | 첫 공개 인물 범위와 자료 출처 | 저작권이 자유롭거나 사용 허락을 받은 자료가 충분한 위인부터 (예: 퍼블릭 도메인 전기, 공식 프로필) | B1 | **승인** (2026-12-06, 기본안) |
 | **D10** | AI 추출 결과 공개 기준 | reviewer가 승인해 만든 공개 버전만 공개 (ADR-011). "검토 전" 표시로 일부 공개하는 안은 보류 | B2 시작 전 | **승인** (2026-12-06, 기본안) |
-| D11 | 외부 LLM·임베딩 API 공급자 | 데이터 학습 미사용 조건, 리전, 비용으로 선택 | B2 시작 전 | 열림 |
+| **D11** | 외부 LLM·임베딩 API 공급자 | **LLM:** Claude API, 모델 `claude-opus-5-5`(입력 $4·출력 $20 / 100만 토큰, 2026-12 기준). API 입력·출력은 기본적으로 [학습에 쓰지 않고](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)(피드백 제출·별도 동의는 예외), [30일 안에 삭제된다](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)(정책 위반 대응·법적 의무 등은 예외). 지금은 공개 인물 자료만 보낸다. 사용자 데이터를 보내기 전에는 국외 이전 고지와 AI 동의를 다시 검토한다. **임베딩:** B4-2에서 따로 정한다 | B2 시작 전 | **LLM 승인** (2026-12-19), 임베딩 열림 |
 | **D12** | 자기 승인 허용 (작성자 = 승인자) | 1인 운영 초기에는 허용하되 감사 로그에 남긴다. 살아 있는 인물은 작성자와 승인자가 달라야 한다 (ADR-015) | B2-3 전 | **승인** (2026-12-06, 기본안) |
