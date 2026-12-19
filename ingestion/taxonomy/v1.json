@@ -1,7 +1,7 @@
 {
-  "$comment": "분류 어휘 v1 원본. docs/TAXONOMY.md와 같아야 한다 (ingestion/eval/goldset.test.ts가 검사). 상태: 초안, 승인 대기.",
+  "$comment": "분류 어휘 v1 원본. docs/TAXONOMY.md와 같아야 한다 (ingestion/eval/goldset.test.ts가 검사). 상태: 승인(2026-12-19). 이름·부모를 바꾸거나 지우려면 새 버전이 필요하다 (docs/TAXONOMY.md 6절).",
   "taxonomyVersion": 1,
-  "status": "draft",
+  "status": "approved",
   "eventTypes": [
     {
       "slug": "turning_point",
@@ -372,21 +372,21 @@
     {
       "facet": "trait",
       "slug": "independent-minded",
-      "label": "독립적",
+      "label": "독립심",
       "definition": "남의 기준보다 자기 판단을 따름",
       "parent": null
     },
     {
       "facet": "trait",
       "slug": "collaborative",
-      "label": "협력적",
+      "label": "협력",
       "definition": "다른 사람과 함께 일을 이룸",
       "parent": null
     },
     {
       "facet": "trait",
       "slug": "reflective",
-      "label": "성찰적",
+      "label": "성찰",
       "definition": "자기 경험을 돌아보고 기록함",
       "parent": null
     },
@@ -400,7 +400,7 @@
     {
       "facet": "trait",
       "slug": "ambitious",
-      "label": "야심",
+      "label": "큰 포부",
       "definition": "크고 높은 목표를 세움",
       "parent": null
     },
@@ -451,7 +451,7 @@
       "slug": "founding",
       "label": "창업·시작",
       "definition": "단체, 회사, 활동을 새로 세운 경험",
-      "parent": "career-shift"
+      "parent": null
     },
     {
       "facet": "theme",
@@ -500,7 +500,7 @@
       "slug": "hardship",
       "label": "역경",
       "definition": "가난, 전쟁, 재난 등 바깥의 어려움을 견딘 경험",
-      "parent": "challenge"
+      "parent": null
     },
     {
       "facet": "theme",

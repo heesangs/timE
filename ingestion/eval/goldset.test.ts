@@ -55,10 +55,16 @@ describe('분류 어휘 v1', () => {
 
   it('docs/TAXONOMY.md의 표와 같다', () => {
     const doc = readFileSync(new URL('../../docs/TAXONOMY.md', import.meta.url), 'utf8')
-    const docTerms = [...doc.matchAll(/^\| `([a-z]+:[a-z-]+)` \|/gm)].map((m) => m[1])
+    const docTerms = [...doc.matchAll(/^\| `([a-z]+:[a-z-]+)` \| (.+?) \| (.+?) \| (.*?) ?\|$/gm)].map((m) => m.slice(1, 5).join(' | '))
     const docTypes = [...doc.matchAll(/^\| `([a-z_]+)` \|/gm)].map((m) => m[1])
     const docChips = [...doc.matchAll(/^\| (#\S+) \| (\w+) \| `([a-z]+:[a-z-]+)` \|/gm)].map((m) => `${m[1]} ${m[2]} ${m[3]}`)
-    expect(docTerms).toEqual(taxonomy.terms.map((t) => `${t.facet}:${t.slug}`))
+    const labels = new Map(taxonomy.terms.map((t) => [`${t.facet}:${t.slug}`, t.label]))
+    expect(docTerms).toEqual(
+      taxonomy.terms.map((t) => {
+        const parent = t.parent ? `${t.facet}:${t.parent}` : null
+        return [`${t.facet}:${t.slug}`, t.label, t.definition, parent ? `\`${parent}\` ${labels.get(parent)}` : ''].join(' | ')
+      }),
+    )
     expect(docTypes).toEqual(taxonomy.eventTypes.map((e) => e.slug))
     expect(docChips).toEqual(taxonomy.chipLinks.map((c) => `${c.chip} ${c.kind} ${c.term}`))
   })
